@@ -3,7 +3,7 @@ import {fetchWithErrorHandling} from "@neos-project/neos-ui-backend-connector";
 
 import {SidekickFrontendConfiguration} from "./interfaces";
 import {createSilentAuthorizationService, createSilentAuthorizeHandler} from './Service/silentAuthorization';
-import {createEmbedTokenRequestHandler, fetchEmbedToken} from './Service/embedToken';
+import {createEmbedTokenRequestHandler, fetchEmbedToken, prefetchEmbedToken} from './Service/embedToken';
 import {createApiService} from './Service/ApiService';
 import {createContentService} from './Service/ContentService';
 import {createContentCanvasService} from "./Service/ContentCanvasService";
@@ -38,6 +38,16 @@ interface IframeIncomingMessage {
 // every trigger.
 const silentAuthorizationService = createSilentAuthorizationService({fetcher: fetchWithErrorHandling});
 
+// Opens the connection to the assistant's host while the Neos UI is still booting. A hint
+// only: browsers that partition connections per frame (Chrome) may not reuse it for the
+// frame's own request, and nothing depends on it.
+const preconnectTo = (origin: string): void => {
+    const link = document.createElement('link');
+    link.rel = 'preconnect';
+    link.href = origin;
+    document.head.appendChild(link);
+};
+
 manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry<any>, {store, frontendConfiguration}) => {
     const configuration = frontendConfiguration['NEOSidekick.AiAssistant'] as SidekickFrontendConfiguration;
     initializeEditor(globalRegistry, configuration?.enabled);
@@ -51,6 +61,10 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
         return;
     }
 
+    // The assistant frame needs an embed token before it can load, and the Neos UI takes a
+    // while from here until it renders the frame: ask for the token now, not on mount.
+    prefetchEmbedToken();
+
     globalRegistry.get('reducers').set('NEOSidekick.AiAssistant', { reducer });
 
     // initialize services
@@ -62,6 +76,7 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
     const contentService = createContentService(globalRegistry, store);
     neosidekickRegistry.set('contentService', contentService);
     const assistantFrameOrigin = new URL(configuration.apiDomain).origin;
+    preconnectTo(assistantFrameOrigin);
     const iFrameApiService = createIFrameApiService(assistantFrameOrigin);
     neosidekickRegistry.set('iFrameApiService', iFrameApiService);
     const contentCanvasService = createContentCanvasService(globalRegistry, store, iFrameApiService);

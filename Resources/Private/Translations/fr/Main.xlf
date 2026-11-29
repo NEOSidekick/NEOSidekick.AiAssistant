@@ -30,6 +30,22 @@
                 <source>Reset</source>
                 <target xml:lang="fr">Réinitialiser</target>
             </trans-unit>
+            <trans-unit id="assistantFrame.loading" xml:space="preserve">
+                <source>The assistant is loading…</source>
+                <target xml:lang="fr" state="translated">Chargement de l’assistant…</target>
+            </trans-unit>
+            <trans-unit id="assistantFrame.slow" xml:space="preserve">
+                <source>This is taking longer than usual…</source>
+                <target xml:lang="fr" state="translated">Cela prend plus de temps que d’habitude…</target>
+            </trans-unit>
+            <trans-unit id="assistantFrame.failed" xml:space="preserve">
+                <source>The assistant could not be loaded.</source>
+                <target xml:lang="fr" state="translated">L’assistant n’a pas pu être chargé.</target>
+            </trans-unit>
+            <trans-unit id="assistantFrame.retry" xml:space="preserve">
+                <source>Try again</source>
+                <target xml:lang="fr" state="translated">Réessayer</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

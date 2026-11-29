@@ -1,0 +1,321 @@
+/**
+ * Placeholder the plugin paints over the assistant frame until the frame has loaded.
+ *
+ * The .nsk-boot rules mirror the boot screen the assistant itself paints inside the frame
+ * before its bundle has loaded (it ships with the NEOSidekick backend): a skeleton of the
+ * start view with the real avatar in its final place. Keep both in step,
+ * a difference shows as a jump where one hands over to the other. Sizes follow the
+ * placeholder's own width (container queries), not the Neos window.
+ */
+.neosidekick__frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.neosidekick__frame-document {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.nsk-boot,
+.nsk-boot * {
+  box-sizing: border-box;
+}
+
+.nsk-boot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #222;
+  color: #fff;
+  font: 14px/1.4 'Noto Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  opacity: 1;
+  transition: opacity .26s ease;
+}
+
+.nsk-boot--done {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nsk-boot__aside {
+  display: none;
+  flex: 0 0 260px;
+  background: #1a1a1a;
+  border-right: 1px solid #3f3f3f;
+}
+
+.nsk-boot__main {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.nsk-boot__header {
+  display: flex;
+  flex: 0 0 56px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  background: #1a1a1a;
+  border-bottom: 1px solid #3f3f3f;
+}
+
+.nsk-boot__body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 24px 16px;
+}
+
+.nsk-boot__welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 768px;
+  margin: 0 auto;
+  padding: 80px 24px;
+  text-align: center;
+}
+
+.nsk-boot__avatar {
+  display: flex;
+  flex: 0 0 64px;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 24px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0FF46C, #0BAFD6);
+}
+
+.nsk-boot__avatar svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+}
+
+.nsk-boot__status {
+  height: 32px;
+  margin: 0 0 12px;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 32px;
+  white-space: nowrap;
+  color: #adadad;
+}
+
+.nsk-boot__lines {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 400px;
+}
+
+.nsk-boot__bone {
+  display: block;
+  border-radius: 4px;
+  background: #333;
+  animation: nsk-boot-wave 2.2s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 110ms);
+}
+
+.nsk-boot__bone--icon {
+  width: 18px;
+  height: 18px;
+  margin: 0 9px;
+  background: #2c2c2c;
+}
+
+.nsk-boot__bone--title {
+  width: 150px;
+  height: 12px;
+  background: #2c2c2c;
+}
+
+.nsk-boot__bone--line {
+  width: 100%;
+  height: 14px;
+  margin: 5px 0;
+}
+
+.nsk-boot__bone--line-short {
+  width: 22%;
+}
+
+.nsk-boot__pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 24px;
+}
+
+.nsk-boot__bone--pill {
+  width: 240px;
+  max-width: 100%;
+  height: 40px;
+  border-radius: 8px;
+  background: #2e2e2e;
+}
+
+.nsk-boot__bone--pill-tall {
+  width: 100%;
+  max-width: 320px;
+  height: 58px;
+}
+
+.nsk-boot__hint {
+  margin: 20px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #adadad;
+  opacity: 0;
+  animation: nsk-boot-reveal .6s ease 8s forwards;
+}
+
+.nsk-boot__composer-area {
+  flex: 0 0 auto;
+  padding: 12px 16px 16px;
+}
+
+.nsk-boot__composer {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  max-width: 768px;
+  height: 174px;
+  margin: 0 auto;
+  padding: 22px 16px 12px;
+  border: 1px solid #3f3f3f;
+  border-radius: 18px;
+  background: #292929;
+}
+
+.nsk-boot__bone--placeholder {
+  width: 148px;
+  height: 12px;
+}
+
+.nsk-boot__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nsk-boot__bone--round {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #323232;
+}
+
+.nsk-boot__bone--model {
+  width: 116px;
+  height: 34px;
+  margin-left: auto;
+  border-radius: 17px;
+  background: #323232;
+}
+
+@container (min-width: 500px) {
+  .nsk-boot__aside {
+    display: block;
+  }
+
+  .nsk-boot__bone--line-short {
+    display: none;
+  }
+}
+
+@container (min-width: 768px) {
+  .nsk-boot__body {
+    padding: 32px 24px;
+  }
+
+  .nsk-boot__composer-area {
+    padding: 16px 24px 24px;
+  }
+}
+
+@keyframes nsk-boot-wave {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: .55;
+  }
+}
+
+@keyframes nsk-boot-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+/**
+ * Only the plugin can tell that the frame's document never arrived, so the error state
+ * exists here alone. The avatar stays; the skeleton stops moving and steps back.
+ */
+.nsk-boot--failed .nsk-boot__bone {
+  animation: none;
+  opacity: .45;
+}
+
+.nsk-boot__error {
+  max-width: 280px;
+  margin: 4px 0 16px;
+  text-wrap: balance;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #fff;
+}
+
+.nsk-boot__retry {
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid #3f3f3f;
+  border-radius: 8px;
+  background: #292929;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.nsk-boot__retry:hover {
+  border-color: #00adee;
+  background: #323232;
+  color: #00adee;
+}
+
+.nsk-boot__retry:focus-visible {
+  outline: 2px solid #00adee;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nsk-boot {
+    transition: none;
+  }
+
+  .nsk-boot__bone {
+    animation-duration: 3s;
+    animation-delay: 0s;
+  }
+}

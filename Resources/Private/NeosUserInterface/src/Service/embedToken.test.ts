@@ -4,8 +4,11 @@ import {
     createEmbedTokenRequestHandler,
     EMBED_TOKEN_REQUEST_MESSAGE_TYPE,
     EMBED_TOKEN_RESPONSE_MESSAGE_TYPE,
+    EMBED_TOKEN_PREFETCH_MAX_AGE_MS,
     EMBED_TOKEN_URI,
     fetchEmbedToken,
+    prefetchEmbedToken,
+    takeEmbedTokenForFrameLoad,
 } from './embedToken';
 
 const ASSISTANT_ORIGIN = 'https://app.example.test';
@@ -198,5 +201,60 @@ describe('createEmbedTokenRequestHandler', () => {
 
         expect(handler(requestMessage({source: null}))).toBe(true);
         expect(fetchToken).not.toHaveBeenCalled();
+    });
+});
+
+describe('prefetchEmbedToken / takeEmbedTokenForFrameLoad', () => {
+    afterEach(() => {
+        // Empties the module-level prefetch, so no test inherits a waiting token.
+        void takeEmbedTokenForFrameLoad(() => Promise.resolve(null));
+    });
+
+    it('hands the prefetched token to the first frame load without a second fetch', async () => {
+        const fetchToken = vi.fn().mockResolvedValue('prefetched-jwt');
+
+        prefetchEmbedToken(fetchToken, () => 1000);
+
+        await expect(takeEmbedTokenForFrameLoad(fetchToken, () => 1500)).resolves.toBe('prefetched-jwt');
+        expect(fetchToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives the single-use prefetched token away only once: a retry fetches a new one', async () => {
+        const fetchToken = vi.fn()
+            .mockResolvedValueOnce('prefetched-jwt')
+            .mockResolvedValueOnce('retry-jwt');
+
+        prefetchEmbedToken(fetchToken, () => 1000);
+
+        await expect(takeEmbedTokenForFrameLoad(fetchToken, () => 1500)).resolves.toBe('prefetched-jwt');
+        await expect(takeEmbedTokenForFrameLoad(fetchToken, () => 2000)).resolves.toBe('retry-jwt');
+        expect(fetchToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops a prefetched token that waited too long and fetches a fresh one', async () => {
+        const fetchToken = vi.fn()
+            .mockResolvedValueOnce('stale-jwt')
+            .mockResolvedValueOnce('fresh-jwt');
+
+        prefetchEmbedToken(fetchToken, () => 1000);
+
+        const tooLate = 1000 + EMBED_TOKEN_PREFETCH_MAX_AGE_MS + 1;
+        await expect(takeEmbedTokenForFrameLoad(fetchToken, () => tooLate)).resolves.toBe('fresh-jwt');
+    });
+
+    it('fetches on demand when nothing was prefetched', async () => {
+        const fetchToken = vi.fn().mockResolvedValue('on-demand-jwt');
+
+        await expect(takeEmbedTokenForFrameLoad(fetchToken)).resolves.toBe('on-demand-jwt');
+        expect(fetchToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts no second fetch when it is called again while a prefetch is waiting', () => {
+        const fetchToken = vi.fn().mockResolvedValue('prefetched-jwt');
+
+        prefetchEmbedToken(fetchToken);
+        prefetchEmbedToken(fetchToken);
+
+        expect(fetchToken).toHaveBeenCalledTimes(1);
     });
 });

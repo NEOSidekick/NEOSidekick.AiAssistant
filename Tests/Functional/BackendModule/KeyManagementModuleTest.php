@@ -308,7 +308,7 @@ class KeyManagementModuleTest extends FunctionalTestCase
         self::assertSame($this->text('failure.chainDomainMismatchHintGeneric'), $this->mismatchHint($output), 'NEOSidekick never echoed a label, so the hint names none');
         self::assertStringNotContainsString('data-key-mismatch-hint', $this->failureBox($output), 'the hint left the failure box');
         self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol[^"]*" class="neos-button">#', $output, 'the confirm button is a plain one');
-        self::assertStringContainsString(htmlspecialchars($this->text('reenrol.confirmCopy')), $output);
+        self::assertStringContainsString($this->escaped($this->text('reenrol.confirmCopy')), $output);
         self::assertStringNotContainsString('data-key-form="replace-key"', $output);
         self::assertStringNotContainsString('data-key-form="relabel"', $output);
         self::assertStringNotContainsString('neos-button-warning', $output);
@@ -350,7 +350,7 @@ class KeyManagementModuleTest extends FunctionalTestCase
         self::assertStringNotContainsString('neos-sidekick-key-intro', $output, 'a healthy page names no causes of problems');
         self::assertStringNotContainsString('neos-button-warning', $output);
         self::assertStringNotContainsString('neos-button-primary', $output, 'nothing on a healthy page looks like the next step');
-        self::assertStringContainsString(htmlspecialchars($this->text('reenrol.confirmCopy')), $output);
+        self::assertStringContainsString($this->escaped($this->text('reenrol.confirmCopy')), $output);
         self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol[^"]*" class="neos-button">#', $output);
         self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=replacekey[^"]*" class="neos-button">#i', $output);
     }
@@ -435,8 +435,8 @@ class KeyManagementModuleTest extends FunctionalTestCase
         $output = (string)$this->get('index')->getContent();
 
         self::assertStringContainsString('data-key-state="needs_new_key"', $output);
-        self::assertStringContainsString(htmlspecialchars($this->text('needsNewKey.confirm')), $output);
-        self::assertStringNotContainsString(htmlspecialchars($this->text('reenrol.confirmCopy')), $output);
+        self::assertStringContainsString($this->escaped($this->text('needsNewKey.confirm')), $output);
+        self::assertStringNotContainsString($this->escaped($this->text('reenrol.confirmCopy')), $output);
         self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol[^"]*" class="neos-button neos-button-primary">#', $output);
         self::assertStringNotContainsString('data-key-second-installation', $output);
         self::assertStringNotContainsString('neos-button-warning', $output);
@@ -463,7 +463,7 @@ class KeyManagementModuleTest extends FunctionalTestCase
         self::assertMatchesRegularExpression('#<form id="neos-sidekick-key-post" method="POST"[^>]*>\s*<input type="hidden" name="__csrfToken"#', (string)$output, 'the helper form carries the token');
         self::assertMatchesRegularExpression('#<button type="submit" form="neos-sidekick-key-post" formaction="[^"]*%40action%5D=relabel[^"]*"#', (string)$output, 'the move is confirmed in a modal that posts through the helper form');
         self::assertMatchesRegularExpression('#data-key-answer="2">.*?<button type="button" class="neos-button" data-toggle="modal" href="\#neos-sidekick-key-confirm-reenrol"#s', (string)$output, 'the copy answer is a plain button');
-        self::assertStringContainsString(htmlspecialchars($this->text('reenrol.confirmCopy')), (string)$output);
+        self::assertStringContainsString($this->escaped($this->text('reenrol.confirmCopy')), (string)$output);
         self::assertStringNotContainsString('data-key-second-installation', (string)$output, 'the copy answer is one of the three cards here');
         self::assertStringContainsString('neos-sidekick-key-intro', (string)$output, 'only a healthy page drops the intro');
         self::assertStringNotContainsString('neos-button-warning', (string)$output);
@@ -739,6 +739,14 @@ class KeyManagementModuleTest extends FunctionalTestCase
      * The folded "second installation" block, tag to tag; the host and the buttons also appear
      * elsewhere on the page.
      */
+    /**
+     * As the page escapes text, through Eel's String.htmlSpecialChars: quotes stay as they are.
+     */
+    private function escaped(string $text): string
+    {
+        return htmlspecialchars($text, ENT_NOQUOTES | ENT_HTML401);
+    }
+
     private function secondInstallationSection(string $output): string
     {
         self::assertSame(1, preg_match('#<details[^>]*data-key-second-installation="true"[^>]*>.*?</details>#s', $output, $matches), 'the page offers the "second installation" question');

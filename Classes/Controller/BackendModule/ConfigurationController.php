@@ -4,7 +4,6 @@ namespace NEOSidekick\AiAssistant\Controller\BackendModule;
 
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Log\Utility\LogEnvironment;
-use NEOSidekick\AiAssistant\Dto\AgentSigningKeyPushResult;
 use NEOSidekick\AiAssistant\EelHelper\NEOSidekickInternalHelper;
 use NEOSidekick\AiAssistant\Exception\AgentTokenException;
 use NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService;
@@ -60,21 +59,21 @@ class ConfigurationController extends AbstractFusionViewController
         $this->view->assign('siteDomain', $this->getSiteDomain());
         $this->view->assign('embedToken', $this->getEmbedToken());
         $this->view->assign('isAdministrator', $isAdministrator);
-        $this->view->assign('connectionHealth', $this->getConnectionHealth($isAdministrator ? $this->agentSigningKeyPushService->pushExistingKey() : null));
+        $this->view->assign('connectionHealth', $this->getConnectionHealth());
     }
 
     /**
      * Whether the connection to NEOSidekick is in order; the page says a line only when it is
-     * not, and every remedy lives in the key management module. The verdict comes from the push
-     * made on this render; only when that push was skipped (throttled or keyless) does the
-     * record decide.
-     *
-     * @param AgentSigningKeyPushResult|null $forcedPushResult The answer of the push made on this render, null when it was skipped
+     * not, and every remedy lives in the key management module. The render does not push: it
+     * shows what NEOSidekick answered to the last push made elsewhere (key management, the
+     * editor authorization, the embed handshake), and the record decides when this node holds no
+     * such answer. A push that got no answer therefore never changes the line.
      */
-    protected function getConnectionHealth(?AgentSigningKeyPushResult $forcedPushResult = null): bool
+    protected function getConnectionHealth(): bool
     {
-        if ($forcedPushResult !== null) {
-            return $forcedPushResult->successful && $forcedPushResult->hostsResult === 'accepted';
+        $answeredVerdict = $this->agentSigningKeyPushService->getAnsweredConnectionVerdict();
+        if ($answeredVerdict !== null) {
+            return $answeredVerdict;
         }
 
         $recordedStatus = $this->agentSigningKeyPushService->getPushStatus()['status'] ?? 'none';

@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace NEOSidekick\AiAssistant\Tests\Functional;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Neos\Cache\Backend\TransientMemoryBackend;
+use Neos\Cache\EnvironmentConfiguration;
+use Neos\Cache\Frontend\VariableFrontend;
 use NEOSidekick\AiAssistant\Domain\Model\AgentSigningKeyRecord;
 use NEOSidekick\AiAssistant\Domain\Repository\AgentSigningKeyRecordRepository;
 use NEOSidekick\AiAssistant\Service\AgentKeyPairService;
@@ -62,6 +65,19 @@ trait SigningKeyRecordSeeding
             'DELETE FROM ' . self::SIGNING_KEY_RECORD_TABLE
         );
         $this->resetSigningKeyServiceState();
+    }
+
+    /**
+     * A fresh, empty answered-push cache for a hand-built push service double, so no verdict
+     * leaks from one test into the next.
+     */
+    protected function createConnectionVerdictCache(): VariableFrontend
+    {
+        $backend = new TransientMemoryBackend(new EnvironmentConfiguration('Testing', sys_get_temp_dir()));
+        $cache = new VariableFrontend('NEOSidekick_AiAssistant_ConnectionVerdict', $backend);
+        $backend->setCache($cache);
+
+        return $cache;
     }
 
     protected function countSigningKeyRecords(): int

@@ -23,6 +23,9 @@
             <trans-unit id="needsNewKey.button" xml:space="preserve">
                 <source>Give this installation a new key</source>
             </trans-unit>
+            <trans-unit id="needsNewKey.confirm" xml:space="preserve">
+                <source>Give this installation a new key? Tools and editors here must be connected again afterwards, and the conversation history starts anew.</source>
+            </trans-unit>
             <trans-unit id="checkFailed.expired" xml:space="preserve">
                 <source>The server clock of this installation is off. Ask your hosting provider to fix the time, then reload.</source>
             </trans-unit>
@@ -39,19 +42,28 @@
                 <source>Replace key</source>
             </trans-unit>
             <trans-unit id="healthy.isCopy" xml:space="preserve">
-                <source>This is a copy of another installation</source>
+                <source>This is a copy</source>
+            </trans-unit>
+            <trans-unit id="secondInstallation.question" xml:space="preserve">
+                <source>Is this a second installation beside {0}?</source>
+            </trans-unit>
+            <trans-unit id="secondInstallation.questionGeneric" xml:space="preserve">
+                <source>Is this a second installation beside the original?</source>
+            </trans-unit>
+            <trans-unit id="secondInstallation.copy.when" xml:space="preserve">
+                <source>Only if this installation runs beside the original, with a copy of its database (staging, test, local). Not for a new address or website of this installation, and not after a server move or a restore.</source>
+            </trans-unit>
+            <trans-unit id="secondInstallation.replaceKey.when" xml:space="preserve">
+                <source>Only on the original, for example after a database dump was shared. On a second installation the original loses its key.</source>
             </trans-unit>
             <trans-unit id="replaceKey.confirm" xml:space="preserve">
-                <source>Replace this installation's key, for example after sharing a database dump? Editors and tools here keep working. Copies still using the old key stop working.</source>
+                <source>Replace this installation's key? Only on the original: editors and tools here keep working, copies still using the old key stop working. On a second installation the original loses its key and its editors their conversation history.</source>
             </trans-unit>
-            <trans-unit id="reenrol.confirm" xml:space="preserve">
-                <source>Give this installation its own key? {0} keeps working. Tools and editors connected here must be connected again.</source>
-            </trans-unit>
-            <trans-unit id="reenrol.confirmGeneric" xml:space="preserve">
-                <source>Give this installation its own key? Tools and editors connected here must be connected again.</source>
+            <trans-unit id="reenrol.confirmCopy" xml:space="preserve">
+                <source>Give this copy its own key? Only on a second installation with a copy of the original's database, not for a new address or website of this installation and not after a server move or a restore. The original keeps working; tools and editors here must be connected again, and the conversation history starts anew here.</source>
             </trans-unit>
             <trans-unit id="question.intro" xml:space="preserve">
-                <source>This installation answers on {0}. NEOSidekick registered it as {1}. Did you copy this database from another installation? Then choose "This is a copy".</source>
+                <source>This installation answers on {0}. NEOSidekick registered it as {1}. Choose below what applies: a new address of this installation, a copy or a move.</source>
             </trans-unit>
             <trans-unit id="answer1.title" xml:space="preserve">
                 <source>Same installation, new web address</source>
@@ -120,10 +132,13 @@
                 <source>NEOSidekick did not accept the change: «{0}». Nothing has changed — this installation keeps using its current key.</source>
             </trans-unit>
             <trans-unit id="failure.chainDomainMismatchHint" xml:space="preserve">
-                <source>This installation's key is registered for another domain. Give this installation its own key below; tools connected here must be connected again afterwards.</source>
+                <source>The key is registered for {0}; this page reports another address. If this is a copy, give it its own key here. If this is the original, open this page on {0} so that the waiting key change is completed.</source>
+            </trans-unit>
+            <trans-unit id="failure.chainDomainMismatchHintGeneric" xml:space="preserve">
+                <source>The key is registered for another address than the one this page reports. If this is a copy, give it its own key here. If this is the original, open this page on the registered address so that the waiting key change is completed.</source>
             </trans-unit>
             <trans-unit id="signingKey.status.reenrolled" xml:space="preserve">
-                <source>Registered as a new installation. Connected tools had to be reconnected with the new address.</source>
+                <source>Registered as a new installation. Connected tools and editors have to be reconnected.</source>
             </trans-unit>
             <trans-unit id="signingKey.regenerate.unusableAbort" xml:space="preserve">
                 <source>The key was not changed: the stored key cannot be used. Restore a backup, or give this installation a new key.</source>

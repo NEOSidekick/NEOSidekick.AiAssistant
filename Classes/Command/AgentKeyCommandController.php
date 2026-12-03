@@ -65,8 +65,8 @@ class AgentKeyCommandController extends CommandController
      * until it is confirmed. Never run --relabel on a copy of another installation's
      * database (a staging site restored from a production dump): the copy shares the
      * production identity, and relabelling it revokes production's live key. Give a copy
-     * its own identity instead with "This is a copy of another installation" in
-     * NEOSidekick > Key management.
+     * its own identity instead with "This is a copy" under "Is this a second installation
+     * beside ...?" in NEOSidekick > Key management.
      *
      * @param bool $force Replace an existing keypair
      * @param string|null $domain The domain to register the key under, e.g. https://www.example.com.
@@ -142,6 +142,13 @@ class AgentKeyCommandController extends CommandController
      * the first time an editor authorizes; this command is for provisioning it before
      * that happens. While a regeneration is unconfirmed, the pending key is transmitted
      * with the regeneration's longer timeout.
+     *
+     * With --domain https://<registered host> (the full origin) a pending key is sent again under
+     * that label. That is the way out when NEOSidekick refuses the pending key with
+     * chain_domain_mismatch on the original installation and Neos.Flow.http.baseUri points
+     * elsewhere - only on the original: on a copy of another installation's database the push
+     * then passes as the original and revokes the original's live key. On a copy, choose "This is
+     * a copy" in NEOSidekick > Key management instead.
      *
      * @param string|null $domain The domain to register the key under, e.g. https://www.example.com.
      *                            Required unless Neos.Flow.http.baseUri is configured: on the shell

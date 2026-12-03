@@ -201,7 +201,22 @@ class AgentKeyCommandControllerTest extends TestCase
         $helpText = (string)(new ReflectionMethod(AgentKeyCommandController::class, 'generateCommand'))->getDocComment();
 
         self::assertStringContainsString('Never run --relabel on a copy of another installation', $helpText);
-        self::assertStringContainsString('"This is a copy of another installation" in', $helpText, 'and names the remedy the module offers');
+        self::assertStringContainsString('"This is a copy" under "Is this a second installation', $helpText, 'and names the remedy the module offers');
+    }
+
+    /**
+     * Pushing under the registered host is the way out for an original with a base URI, but on a
+     * copy it passes the backend's clone rule and revokes the original's live key.
+     *
+     * @test
+     */
+    public function thePushHelpTextLimitsTheDomainOverrideToTheOriginal(): void
+    {
+        $helpText = (string)(new ReflectionMethod(AgentKeyCommandController::class, 'pushCommand'))->getDocComment();
+
+        self::assertStringContainsString('--domain https://<registered host>', $helpText);
+        self::assertStringContainsString('only on the original', $helpText);
+        self::assertStringContainsString('revokes the original\'s live key', $helpText);
     }
 
     /**

@@ -86,7 +86,6 @@ class KeyManagementController extends AbstractFusionViewController
         $this->view->assign('relabelActionUri', $this->uriBuilder->reset()->uriFor('relabel'));
         $this->view->assign('csrfToken', $this->securityContext->getCsrfProtectionToken());
         $this->view->assign('regenerateFailure', $flashMessages['message']);
-        $this->view->assign('regenerateRejectionReason', $flashMessages['reason']);
         $this->view->assign('relabelError', $flashMessages['relabelError']);
     }
 
@@ -238,7 +237,7 @@ class KeyManagementController extends AbstractFusionViewController
             }
         }
 
-        $this->addFlashMessage((string)$result->errorMessage, (string)$result->rejectionReason, Message::SEVERITY_ERROR, [], self::REGENERATION_FAILED_MESSAGE_CODE);
+        $this->addFlashMessage((string)$result->errorMessage, '', Message::SEVERITY_ERROR, [], self::REGENERATION_FAILED_MESSAGE_CODE);
     }
 
     /**
@@ -251,7 +250,7 @@ class KeyManagementController extends AbstractFusionViewController
             return $this->translateRegenerationOutcome(
                 'signingKey.status.reenrolled',
                 [],
-                'Registered as a new installation. Connected tools had to be reconnected with the new address.'
+                'Registered as a new installation. Connected tools and editors have to be reconnected.'
             );
         }
 
@@ -432,7 +431,10 @@ class KeyManagementController extends AbstractFusionViewController
 
     /**
      * What NEOSidekick did with the pushed host set, or why the push did not get that far.
-     * Technical details only; nothing branches on it.
+     * Shown in the technical details. The view branches on one value: a pending key change refused
+     * with `chain_domain_mismatch` opens the "second installation" section, because on a copy the
+     * copy answer is the only way out. The pending pair is pushed on every render, so the reason
+     * survives reloads.
      */
     protected function rawResult(?AgentSigningKeyPushResult $pushResult): ?string
     {
@@ -525,19 +527,18 @@ class KeyManagementController extends AbstractFusionViewController
 
     /**
      * The failures of the action this render follows. Read raw (not rendered): the text is the
-     * backend's verbatim answer and may contain anything, including '%'. The rejection reason
-     * travels as the message title. Messages of other origins stay in the container.
+     * backend's verbatim answer and may contain anything, including '%'. Messages of other origins
+     * stay in the container.
      *
-     * @return array{message: string|null, reason: string|null, relabelError: string|null}
+     * @return array{message: string|null, relabelError: string|null}
      */
     protected function consumeKeyManagementFlashMessages(): array
     {
-        $consumed = ['message' => null, 'reason' => null, 'relabelError' => null];
+        $consumed = ['message' => null, 'relabelError' => null];
         $flashMessageContainer = $this->controllerContext->getFlashMessageContainer();
         foreach ($flashMessageContainer->getMessagesAndFlush() as $message) {
             if ($message->getCode() === self::REGENERATION_FAILED_MESSAGE_CODE) {
                 $consumed['message'] = $message->getMessage();
-                $consumed['reason'] = $message->getTitle() === '' ? null : $message->getTitle();
                 continue;
             }
             if ($message->getCode() === self::RELABEL_REFUSED_MESSAGE_CODE) {

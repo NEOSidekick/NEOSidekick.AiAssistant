@@ -206,7 +206,6 @@ class KeyManagementControllerTest extends TestCase
         self::assertSame('/neos/ai-assistant/keyManagement?relabel', $assigned['relabelActionUri']);
         self::assertSame('csrf-token', $assigned['csrfToken']);
         self::assertNull($assigned['regenerateFailure']);
-        self::assertNull($assigned['regenerateRejectionReason']);
         self::assertNull($assigned['relabelError']);
     }
 
@@ -221,27 +220,14 @@ class KeyManagementControllerTest extends TestCase
         $container = new FlashMessageContainer();
         $unrelated = new Message('unrelated');
         $container->addMessage($unrelated);
-        $container->addMessage(new Error('rejected with 100% certainty', KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE, [], 'chain_domain_mismatch'));
+        $container->addMessage(new Error('rejected with 100% certainty', KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE));
         $container->addMessage(new Error('A key change is still waiting for NEOSidekick.', KeyManagementController::RELABEL_REFUSED_MESSAGE_CODE));
 
         $assigned = $this->renderIndex(null, null, $container);
 
         self::assertSame('rejected with 100% certainty', $assigned['regenerateFailure']);
-        self::assertSame('chain_domain_mismatch', $assigned['regenerateRejectionReason']);
         self::assertSame('A key change is still waiting for NEOSidekick.', $assigned['relabelError']);
         self::assertSame([$unrelated], $container->getMessagesAndFlush(), 'the unrelated message is kept for whoever renders it');
-    }
-
-    /** @test */
-    public function aFailureWithoutAReasonAssignsNone(): void
-    {
-        $container = new FlashMessageContainer();
-        $container->addMessage(new Error('Connection timed out', KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE));
-
-        $assigned = $this->renderIndex(null, null, $container);
-
-        self::assertSame('Connection timed out', $assigned['regenerateFailure']);
-        self::assertNull($assigned['regenerateRejectionReason']);
     }
 
     /**
@@ -320,7 +306,7 @@ class KeyManagementControllerTest extends TestCase
         self::assertSame(['index'], $controller->redirects);
         /** @phpstan-ignore-next-line the test double records the flash messages */
         self::assertSame(
-            [['The NEOSidekick backend rejected the signing key with status 422: chain_domain_mismatch', 'chain_domain_mismatch', Message::SEVERITY_ERROR, KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE]],
+            [['The NEOSidekick backend rejected the signing key with status 422: chain_domain_mismatch', '', Message::SEVERITY_ERROR, KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE]],
             $controller->flashMessages
         );
     }
@@ -371,7 +357,7 @@ class KeyManagementControllerTest extends TestCase
 
         /** @phpstan-ignore-next-line the test double records the flash messages */
         self::assertSame(
-            [['Registered as a new installation. Connected tools had to be reconnected with the new address.', '', Message::SEVERITY_OK, KeyManagementController::REGENERATION_SUCCEEDED_MESSAGE_CODE]],
+            [['Registered as a new installation. Connected tools and editors have to be reconnected.', '', Message::SEVERITY_OK, KeyManagementController::REGENERATION_SUCCEEDED_MESSAGE_CODE]],
             $controller->flashMessages
         );
     }
@@ -547,7 +533,7 @@ class KeyManagementControllerTest extends TestCase
         /** @phpstan-ignore-next-line the test double records the flash messages */
         [$body, $title, $severity, $code] = $controller->flashMessages[0];
         self::assertStringContainsString('kid_mismatch', $body);
-        self::assertSame(['kid_mismatch', Message::SEVERITY_ERROR, KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE], [$title, $severity, $code]);
+        self::assertSame(['', Message::SEVERITY_ERROR, KeyManagementController::REGENERATION_FAILED_MESSAGE_CODE], [$title, $severity, $code]);
         /** @phpstan-ignore-next-line the test double records the redirect */
         self::assertSame(['index'], $controller->redirects);
     }

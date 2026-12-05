@@ -1,0 +1,31 @@
+# Node privileges for the apply-patches editor-rights tests (NodePatchServiceEditorRightsTest).
+#
+# Every target matches one fixture page by path, so no other test is affected. A role without a
+# grant for a matching target is denied, which is how the restricted editor is locked out.
+privilegeTargets:
+  'Neos\ContentRepository\Security\Authorization\Privilege\Node\EditNodePrivilege':
+    'NEOSidekick.AiAssistant:Testing.EditLockedPage':
+      matcher: 'isDescendantNodeOf("/sites/example/rights-locked")'
+    # Only the German variants of this page are locked, as for an editor limited to one language
+    'NEOSidekick.AiAssistant:Testing.EditGermanVariantsOfLanguageLockedPage':
+      matcher: 'isDescendantNodeOf("/sites/example/rights-language-locked") && isInDimensionPreset("language", "de")'
+  'Neos\ContentRepository\Security\Authorization\Privilege\Node\CreateNodePrivilege':
+    'NEOSidekick.AiAssistant:Testing.CreateInNoCreatePage':
+      matcher: 'isDescendantNodeOf("/sites/example/rights-no-create")'
+  'Neos\Neos\Security\Authorization\Privilege\NodeTreePrivilege':
+    'NEOSidekick.AiAssistant:Testing.SeeHiddenPage':
+      matcher: 'isDescendantNodeOf("/sites/example/rights-hidden")'
+
+roles:
+  'NEOSidekick.AiAssistant:TestingRestrictedEditor':
+    privileges: []
+  'NEOSidekick.AiAssistant:TestingUnrestrictedEditor':
+    privileges:
+      - privilegeTarget: 'NEOSidekick.AiAssistant:Testing.EditLockedPage'
+        permission: GRANT
+      - privilegeTarget: 'NEOSidekick.AiAssistant:Testing.EditGermanVariantsOfLanguageLockedPage'
+        permission: GRANT
+      - privilegeTarget: 'NEOSidekick.AiAssistant:Testing.CreateInNoCreatePage'
+        permission: GRANT
+      - privilegeTarget: 'NEOSidekick.AiAssistant:Testing.SeeHiddenPage'
+        permission: GRANT

@@ -14,6 +14,7 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 {
     private const PAGE_NODE_TYPE = 'NEOSidekick.AiAssistant.Testing:RestrictedPage';
     private const TEXT_NODE_TYPE = 'NEOSidekick.AiAssistant.Testing:Text';
+    private const FORBIDDEN_NODE_TYPE = 'NEOSidekick.AiAssistant.Testing:ForbiddenContent';
 
     protected array $dimensions = ['de'];
     protected array $siteHosts = ['example.com'];
@@ -137,8 +138,51 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     }
 
     /**
-     * @param array<int, array<string, mixed>> $patches
+     * The first patch writes to page A. The second passes validation and fails inside the transaction
+     * (`main` of a RestrictedPage allows no ForbiddenContent, see NodeTypes.PatchApi.yaml), so the write
+     * to page A is rolled back.
+     *
+     * @test
      */
+    public function aBatchRolledBackAfterItsFirstWriteNamesNoPages(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
+            ['operation' => 'createNode', 'positionRelativeToNodeId' => $this->pageAMainIdentifier, 'nodeType' => self::FORBIDDEN_NODE_TYPE, 'position' => 'into', 'properties' => []],
+        ]);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertTrue($result->isRollbackPerformed(), 'The batch failed inside the transaction, after its first write');
+        $this->assertSame(1, $result->getError()->getPatchIndex());
+        $this->assertSame([], $result->getDocumentNodeIds());
+        $this->assertArrayNotHasKey('documentNodeIds', $result->jsonSerialize());
+    }
+
+    /**
+     * The service is no singleton, so the test keeps one instance for both batches.
+     *
+     * @test
+     */
+    public function aServiceThatAppliesASecondBatchNamesOnlyThePagesOfThatBatch(): void
+    {
+        $service = $this->objectManager->get(NodePatchService::class);
+        $first = $service->applyPatches(
+            [['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']]],
+            $this->currentUserWorkspace,
+            ['language' => ['de']]
+        );
+        $this->assertSame([$this->pageAIdentifier], $first->getDocumentNodeIds(), json_encode($first));
+
+        $second = $service->applyPatches(
+            [['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']]],
+            $this->currentUserWorkspace,
+            ['language' => ['de']]
+        );
+
+        $this->assertTrue($second->isSuccess(), json_encode($second));
+        $this->assertSame([$this->pageBIdentifier], $second->getDocumentNodeIds());
+    }
+
     private function applyPatches(array $patches): PatchResult
     {
         return $this->objectManager->get(NodePatchService::class)->applyPatches(

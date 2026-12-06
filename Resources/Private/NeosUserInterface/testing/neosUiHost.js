@@ -65,6 +65,7 @@ export function createContentRepository({context, pages}) {
     // pages: {path: identifier}, paths without context, e.g. '/sites/example/a'
     let byPath = {...pages};
     const pending = [];
+    const heldLookups = [];
     const contextPath = path => `${path}@${context}`;
     const parentPath = path => path.substring(0, path.lastIndexOf('/'));
     const render = path => ({
@@ -87,7 +88,19 @@ export function createContentRepository({context, pages}) {
         workspaceInfoRequests: 0,
         /** Paths the page tree query leaves out, like collapsed parts of a large tree. */
         omitFromTree: new Set(),
+        /**
+         * Nodes the page tree query returns besides the page tree: Neos adds the nodes on the
+         * clipboard, in the language they were copied in (NeosUiDefaultNodesOperation).
+         */
+        extraTreeNodes: [],
         lookups: [],
+        /** Lookups by identifier wait until the test answers them (see answerLookup). */
+        holdLookups: false,
+        /** Answers the oldest lookup that was held back, with what it found when it was made. */
+        async answerLookup() {
+            heldLookups.shift()();
+            await flush();
+        },
         remove(path) {
             byPath = Object.fromEntries(Object.entries(byPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
         },
@@ -124,7 +137,10 @@ export function createContentRepository({context, pages}) {
                         getForTree: usage => {
                             repository.treeRequests.push({contextPaths, args, usage});
                             // Context paths that do not resolve are ignored, as in flowQueryAction.
-                            const nodes = Object.keys(byPath).filter(path => !repository.omitFromTree.has(path)).map(render);
+                            const nodes = [
+                                ...Object.keys(byPath).filter(path => !repository.omitFromTree.has(path)).map(render),
+                                ...repository.extraTreeNodes,
+                            ];
                             let resolve, reject;
                             const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
                             pending.push({nodes, resolve, reject});
@@ -134,7 +150,11 @@ export function createContentRepository({context, pages}) {
                     find: selector => ({
                         get: async () => {
                             repository.lookups.push({contextPaths, selector});
-                            return Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render);
+                            const nodes = Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render);
+                            if (repository.holdLookups) {
+                                await new Promise(resolve => heldLookups.push(resolve));
+                            }
+                            return nodes;
                         },
                     }),
                 }),

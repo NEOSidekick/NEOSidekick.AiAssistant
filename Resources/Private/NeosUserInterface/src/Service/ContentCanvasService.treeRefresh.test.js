@@ -16,7 +16,7 @@ const idSite = '11111111-2222-4333-8444-555555555555';
 const write = documentNodeIds => ({sourceTool: 'apply-patches', toolCallId: 'call-1', documentNodeIds});
 const nodeTreeConfiguration = {loadingDepth: 4, presets: {default: {baseNodeType: 'Neos.Neos:Document'}}};
 
-function setup({pages = {[site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB, [`${site}/b/c`]: idC}, open = `${site}/a`} = {}) {
+function setup({pages = {[site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB, [`${site}/b/c`]: idC}, open = `${site}/a`, configuration = nodeTreeConfiguration} = {}) {
     const repository = createContentRepository({context, pages});
     const cp = repository.contextPath;
     const openPage = cp(open);
@@ -34,7 +34,7 @@ function setup({pages = {[site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB,
             [text]: {contextPath: text, parent: contentCollection, identifier: idD, children: []},
         },
     });
-    const service = loadContentCanvasService(host, repository, {nodeTreeConfiguration});
+    const service = loadContentCanvasService(host, repository, {nodeTreeConfiguration: configuration});
     return {repository, host, service, cp, text};
 }
 
@@ -100,13 +100,42 @@ test('keeps the editor selection and the content of the open page', async () => 
 test('asks for the nodes the Neos page tree shows', async () => {
     const {repository, host, service, cp} = setup();
     host.state.ui.pageTree.toggled = [cp(`${site}/b`)];
+    host.store.dispatch(nodes.actions.copy(cp(`${site}/b/c`)));
     await service.reloadContent(write([idC]));
 
     assert.deepEqual(repository.treeRequests, [{
         contextPaths: [cp(site), cp(`${site}/a`)],
-        args: ['Neos.Neos:Document', 4, [cp(`${site}/b`)], []],
+        args: ['Neos.Neos:Document', 4, [cp(`${site}/b`)], [cp(`${site}/b/c`)]],
         usage: 'PAGE_TREE',
     }]);
+});
+
+test('asks with the loading depth and the base node type the page tree is configured with', async () => {
+    const {repository, service} = setup({configuration: {loadingDepth: 2, presets: {default: {baseNodeType: 'Acme.Site:Page'}}}});
+    await service.reloadContent(write([idC]));
+
+    assert.deepEqual(repository.treeRequests[0].args.slice(0, 2), ['Acme.Site:Page', 2]);
+});
+
+test('asks with the defaults of Neos when the page tree is not configured', async () => {
+    const {repository, service} = setup({configuration: {}});
+    await service.reloadContent(write([idC]));
+
+    assert.deepEqual(repository.treeRequests[0].args.slice(0, 2), ['Neos.Neos:Document', 4]);
+});
+
+test('does nothing with the tree of a language the editor has left while it was loading', async () => {
+    const {repository, host, service} = setup();
+    repository.remove(`${site}/b`);
+    await service.reloadContent(write([idB, idC, idSite]));
+
+    // A language switch gives the store another site node and another open page.
+    const english = path => `${path}@user-editor;language=en`;
+    host.store.dispatch(nodes.actions.setDocumentNode(english(`${site}/a`), english(site)));
+    const dispatchedBefore = host.dispatched.length;
+    await repository.respond();
+
+    assert.deepEqual(host.dispatched.slice(dispatchedBefore), []);
 });
 
 test('applies only the newest tree response when an older one arrives last', async () => {

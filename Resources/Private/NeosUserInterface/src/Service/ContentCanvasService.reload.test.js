@@ -44,6 +44,40 @@ test('reloads the canvas when the list names the open page', async () => {
     assert.equal(fixture.repository.treeRequests.length, 1);
 });
 
+test('reloads the canvas at the preview address Neos keeps for the open page', async () => {
+    const fixture = setup();
+    const previewUrl = 'https://example.test/neos/preview?node=the-open-page';
+    fixture.host.state.ui.contentCanvas = {...fixture.host.state.ui.contentCanvas, previewUrl};
+    await fixture.write({documentNodeIds: [idC]});
+
+    assert.deepEqual(fixture.canvasReloads(), [previewUrl]);
+});
+
+test('does not reload a canvas that has no address yet', async () => {
+    const fixture = setup();
+    fixture.host.state.ui.contentCanvas = {src: null};
+    await fixture.write({});
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+});
+
+test('reloads the canvas without asking for the tree when Neos has no site node yet', async () => {
+    const fixture = setup();
+    fixture.host.state.cr.nodes = {...fixture.host.state.cr.nodes, siteNode: null};
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+
+    assert.equal(fixture.canvasReloads().length, 1);
+    assert.equal(fixture.repository.treeRequests.length, 0);
+});
+
+test('keeps the canvas for a later write to other pages, after a write reloaded it', async () => {
+    const fixture = setup();
+    await fixture.write({documentNodeIds: [idC]});
+    await fixture.write({documentNodeIds: [idA]});
+
+    assert.equal(fixture.canvasReloads().length, 1);
+});
+
 test('refreshes workspace info and tree but keeps the canvas when the list names only other pages', async () => {
     const fixture = setup();
     await fixture.write({documentNodeIds: [idA, idB]});
@@ -101,6 +135,20 @@ test('opens the closest remaining page above when a parent of the open page was 
     assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(site).uri, documentNode: fixture.cp(site)});
 });
 
+test('does not open the variant in another language of a deleted open page', async () => {
+    const fixture = setup();
+    // On the clipboard since the editor copied the page in English.
+    fixture.repository.extraTreeNodes.push({
+        ...fixture.repository.render(`${site}/b/c`),
+        contextPath: `${site}/b/c@user-editor;language=en`,
+        uri: 'https://example.test/neos/preview?node=the-english-variant',
+    });
+    fixture.repository.remove(`${site}/b/c`);
+    await fixture.write({documentNodeIds: [idC]});
+
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/b`).uri, documentNode: fixture.cp(`${site}/b`)});
+});
+
 test('opens the open page at its new place when it was moved', async () => {
     const fixture = setup();
     fixture.repository.move(`${site}/b/c`, `${site}/a`);
@@ -126,6 +174,41 @@ test('looks the moved page up when the page tree does not show its new place', a
 
     assert.deepEqual(fixture.repository.lookups, [{contextPaths: fixture.cp(site), selector: '#' + idC}]);
     assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/a/c`).uri, documentNode: fixture.cp(`${site}/a/c`)});
+    // The store knows the page it now shows, though the page tree did not load it.
+    assert.equal(fixture.host.state.cr.nodes.byContextPath[fixture.cp(`${site}/a/c`)]?.identifier, idC);
+});
+
+test('leaves the page alone that the editor opened while the moved page was looked up', async () => {
+    const fixture = setup();
+    fixture.repository.move(`${site}/b/c`, `${site}/a`);
+    fixture.repository.omitFromTree.add(`${site}/a/c`);
+    fixture.repository.holdLookups = true;
+    await fixture.write({documentNodeIds: [idC]});
+    assert.equal(fixture.repository.lookups.length, 1);
+
+    fixture.host.openPage(fixture.cp(`${site}/a`));
+    await fixture.repository.answerLookup();
+
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/a`).uri, documentNode: fixture.cp(`${site}/a`)});
+});
+
+test('lets the newest write decide where to go when it arrives while the moved page is looked up', async () => {
+    const fixture = setup();
+    fixture.repository.move(`${site}/b/c`, `${site}/a`);
+    fixture.repository.omitFromTree.add(`${site}/a/c`);
+    fixture.repository.holdLookups = true;
+    await fixture.write({documentNodeIds: [idC]});
+
+    // The next write deletes the moved page before the lookup of its new place is answered.
+    fixture.repository.remove(`${site}/a/c`);
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+    await fixture.repository.answerLookup();
+    assert.equal(fixture.host.state.cr.nodes.documentNode, fixture.cp(`${site}/b/c`), 'the outdated lookup opens nothing');
+
+    await fixture.repository.respond();
+    await fixture.repository.answerLookup();
+
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/b`).uri, documentNode: fixture.cp(`${site}/b`)});
 });
 
 test('moves away from a deleted open page even when the message does not name it', async () => {
@@ -147,6 +230,16 @@ test('leaves the page alone that the editor opened while the tree was loading', 
     assert.equal(fixture.host.state.cr.nodes.documentNode, fixture.cp(`${site}/a`));
 });
 
+test('does not reload the canvas for a changed page the editor left while the tree was loading', async () => {
+    const fixture = setup();
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+    fixture.host.openPage(fixture.cp(`${site}/a`));
+    await fixture.repository.respond();
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/a`).uri, documentNode: fixture.cp(`${site}/a`)});
+});
+
 test('reloads the canvas once for overlapping writes, after the newest tree arrived', async () => {
     const fixture = setup();
     await fixture.service.reloadContent({documentNodeIds: [idC]});
@@ -155,6 +248,17 @@ test('reloads the canvas once for overlapping writes, after the newest tree arri
 
     await fixture.repository.respond(0);
     assert.deepEqual(fixture.canvasReloads(), [], 'the older tree is not applied');
+    await fixture.repository.respond(1);
+    assert.equal(fixture.canvasReloads().length, 1);
+});
+
+test('waits for the newest tree when an older tree request fails', async () => {
+    const fixture = setup();
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+    await fixture.service.reloadContent({documentNodeIds: [idA]});
+
+    await fixture.repository.fail(0);
+    assert.deepEqual(fixture.canvasReloads(), [], 'the failure of the older request decides nothing');
     await fixture.repository.respond(1);
     assert.equal(fixture.canvasReloads().length, 1);
 });

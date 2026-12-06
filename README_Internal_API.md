@@ -1033,6 +1033,20 @@ The request body carries the source next to `dimensions`:
 - The variant keeps the node identifier, so it stays linked to the other language variants. Packages listening to Neos' `afterAdoptNode` signal (e.g. Sitegeist.LostInTranslation) run as they do for the Neos UI.
 - `createVariant` cannot be combined with other operations in one request: the new nodes do not exist while the request is validated. Create the variant first, then change it in a following request.
 
+### Editor Rights and Fixed Nodes
+
+A request does nothing its user could not do in the Neos UI. Neos applies its node privileges to every patch. The old content repository has no privilege for a move or a new variant, and the Neos UI keeps some limits only in the browser, so the API refuses these itself:
+
+| Patch | Refused when | When |
+|-------|--------------|------|
+| `moveNode` | The user may not edit the moved node, may not create its node type in the new parent, or does not see the new parent in the tree (`NodeTreePrivilege`). A reorder inside the same parent counts as a move | At execution, the request is rolled back (`rollbackPerformed: true`) |
+| `createVariant` | The user may not edit the new variant, or a parent page that gets its variant on the way | At execution, the request is rolled back |
+| `moveNode`, `deleteNode` | The node is a site node, or an auto-created child node such as `main` of a page, also as `$<ref>/<childName>`. Its content can still be changed, moved and deleted | In the validation pre-pass (`rollbackPerformed: false`) |
+| `createNode`, `moveNode` | The new parent lies above the site nodes, so the node would lie next to a site node and belong to no site | In the validation pre-pass |
+| `updateNode` with `"_hidden": true` | The node is a site node or an auto-created child node, and its node type has no "hidden" option in the Neos inspector, as a content collection such as `main`. Showing a node again is never refused | In the validation pre-pass |
+
+A refusal for a missing right says so and tells the caller not to retry. Sites are no boundary: with the rights, a node can be moved into another site. An installation without node privileges only sees the last three rows.
+
 ### Content Dimensions and Fallbacks
 
 Patches are applied in the request's `dimensions`, resolved as described under [Content Dimensions](#content-dimensions): each dimension becomes the full fallback chain of a configured preset, e.g. `{"language":["de_CH","de"]}`, and the first value is where content is written. Dimensions the site does not have and sync presets are refused before anything is written.

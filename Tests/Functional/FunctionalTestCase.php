@@ -151,7 +151,13 @@ abstract class FunctionalTestCase extends \Neos\Flow\Tests\FunctionalTestCase
         $this->rootNode = $liveContext->getNode('/');
         $this->sitesNode = $liveContext->getNode('/sites');
         if ($this->sitesNode === null) {
-            $this->sitesNode = $this->rootNode->createNode(NodePaths::getNodeNameFromPath(SiteService::SITES_ROOT_PATH));
+            // The node type is named explicitly (it is the default anyway): Neos' CreateNodePrivilege
+            // fails with a TypeError on createNode() without one, and Configuration/Testing/Policy.yaml
+            // declares such a privilege, which is evaluated in every test with testable security.
+            $this->sitesNode = $this->rootNode->createNode(
+                NodePaths::getNodeNameFromPath(SiteService::SITES_ROOT_PATH),
+                $this->objectManager->get(NodeTypeManager::class)->getNodeType('unstructured')
+            );
         }
 
         $this->persistenceManager->persistAll();

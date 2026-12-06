@@ -13,6 +13,7 @@ use Neos\ContentRepository\Domain\Service\ContextFactoryInterface;
 use Neos\ContentRepository\Domain\Service\NodeTypeManager;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Persistence\PersistenceManagerInterface;
+use Neos\Flow\Security\Exception\AccessDeniedException;
 use Neos\Media\Domain\Model\Asset;
 use Neos\Media\Domain\Model\Image;
 use Neos\Neos\Domain\Service\SiteService;
@@ -84,6 +85,12 @@ class NodePatchService
      * @var ContentDimensionResolver
      */
     protected $contentDimensionResolver;
+
+    /**
+     * @Flow\Inject
+     * @var NodeWritePermissionGuard
+     */
+    protected $nodeWritePermissionGuard;
 
     /**
      * Nodes created by the batch currently being executed, keyed by the `ref` their createNode patch declared.
@@ -595,10 +602,18 @@ class NodePatchService
                 );
             }
 
+            $newParentNode = $patch->getPosition() === 'into' ? $targetNode : $targetNode->getParent();
+
+            // Neos has no privilege for moves, so the editor's rights are checked here. This is done at
+            // execution, where nodes created earlier in the batch exist and can be judged as well.
+            $refusal = $newParentNode === null ? null : $this->nodeWritePermissionGuard->findMoveRefusal($node, $newParentNode);
+            if ($refusal !== null) {
+                throw new PatchFailedException($this->describePermissionRefusal($refusal), $index, 'moveNode', $patch->getNodeId());
+            }
+
             // The validator judged this move against the tree before the batch. Earlier patches may
             // have moved the anchor, so only here is it certain whether the node gets a new parent -
             // which would move its dimension-fallback children in the dimension they are shown from.
-            $newParentNode = $patch->getPosition() === 'into' ? $targetNode : $targetNode->getParent();
             if (
                 !$node->getNodeType()->isOfType('Neos.Neos:Document')
                 && $newParentNode?->getIdentifier() !== $node->getParent()?->getIdentifier()
@@ -680,9 +695,22 @@ class NodePatchService
             throw $fail(sprintf('Node "%s" already has its own variant in the requested dimensions. Change it with updateNode.', $nodeId));
         }
 
+        // Neos has no privilege for creating a variant. It only refuses one where creating it happens to
+        // call a checked setter (the URI path segment of a page), which surfaces as an AccessDeniedException.
+        $variantRefusal = $this->describePermissionRefusal(sprintf(
+            'the editor may not edit page "%s", or a parent page that has no variant there yet, in the requested dimensions (%s)',
+            $nodeId,
+            $this->describeDimensions($context->getDimensions())
+        ));
+
         try {
             // Same steps as Neos\Neos\Controller\Service\NodesController::adoptNodeAndParents()
-            $context->adoptNode($sourceNode, $patch->shouldCopyContent());
+            $variantNode = $context->adoptNode($sourceNode, $patch->shouldCopyContent());
+            // The rule itself, independent of what the setters above checked: the editor must be
+            // able to edit the variant the agent creates for them.
+            if (!$this->nodeWritePermissionGuard->mayEdit($variantNode)) {
+                throw $fail($variantRefusal);
+            }
             $createdParentVariants = [];
             $parentNode = $sourceNode;
             while ($parentNode = $parentNode->getParent()) {
@@ -692,6 +720,10 @@ class NodePatchService
                     $createdParentVariants[] = $parentNode->getIdentifier();
                 }
             }
+        } catch (PatchFailedException $e) {
+            throw $e;
+        } catch (AccessDeniedException $e) {
+            throw $fail($variantRefusal);
         } catch (\Exception $e) {
             throw new PatchFailedException(sprintf('Failed to create the variant of "%s": %s', $nodeId, $e->getMessage()), $index, 'createVariant', $nodeId, $e);
         }
@@ -702,6 +734,19 @@ class NodePatchService
             'nodeId' => $nodeId,
             ...($createdParentVariants === [] ? [] : ['createdParentVariants' => $createdParentVariants]),
         ];
+    }
+
+    /**
+     * The failure message for a change the editor's Neos permissions do not allow. It tells the
+     * agent that resending cannot help, unlike a refusal caused by the batch itself.
+     */
+    private function describePermissionRefusal(string $reason): string
+    {
+        return sprintf(
+            'Not applied, because the Neos permissions of the editor do not allow it: %s. '
+            . 'Do not retry this change; tell the editor that their permissions do not cover it.',
+            $reason
+        );
     }
 
     /**

@@ -13,6 +13,23 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 /** Posted by the review package's popup mode to the window that opened it. */
 const REVIEW_RESULT_MESSAGE_TYPE = 'workspace-review:result';
 
+/**
+ * Whether a `reload-content` message should reload the content canvas. The message names the
+ * document that was written (`data.documentNodeId`, the node identifier the content tree reports
+ * as `rootNode.id`). Other chats may write to pages the editor does not look at, so the canvas
+ * only reloads for the open document. A message without an id (older chat app) or an open
+ * document whose identifier is unknown reloads as before.
+ */
+export const shouldReloadContentCanvas = (writtenDocumentNodeId: unknown, openDocumentNodeId: string | null | undefined): boolean => {
+    if (typeof writtenDocumentNodeId !== 'string' || writtenDocumentNodeId.trim() === '') {
+        return true;
+    }
+    if (!openDocumentNodeId) {
+        return true;
+    }
+    return writtenDocumentNodeId.trim() === openDocumentNodeId;
+}
+
 export const createContentCanvasService = (globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService): ContentCanvasService => {
     return new ContentCanvasService(globalRegistry, store, iFrameApiService);
 }
@@ -167,7 +184,7 @@ export class ContentCanvasService {
                 this.handleStreamingFinished();
                 break;
             case 'reload-content':
-                this.reloadAfterContentChange();
+                this.reloadAfterContentChange(message?.data?.data?.documentNodeId);
                 break;
             case 'show-document-node':
                 this.navigateToDocumentNodePath(message?.data?.data?.documentNodeId || message?.data?.data?.href);
@@ -195,10 +212,22 @@ export class ContentCanvasService {
         this.iFrameApiService.setStreamingFinished();
     }
 
-    private reloadAfterContentChange(): void {
+    /**
+     * @param writtenDocumentNodeId Identifier of the document that was changed; without it the
+     *        open document is assumed.
+     */
+    private reloadAfterContentChange(writtenDocumentNodeId?: unknown): void {
         this.refreshWorkspaceInfo();
         this.reloadDocumentNodeTree();
-        this.reloadContentCanvas();
+        if (shouldReloadContentCanvas(writtenDocumentNodeId, this.getOpenDocumentNodeIdentifier())) {
+            this.reloadContentCanvas();
+        }
+    }
+
+    private getOpenDocumentNodeIdentifier(): string | null {
+        const nodes = this.store.getState()?.cr?.nodes;
+        const identifier = nodes?.byContextPath?.[nodes?.documentNode]?.identifier;
+        return typeof identifier === 'string' && identifier !== '' ? identifier : null;
     }
 
     private refreshWorkspaceInfo(): void {

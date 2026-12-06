@@ -1,7 +1,7 @@
 prototype(Neos.Neos:Page) {
     head {
         sidekick = Neos.Fusion:Template {
-            @if.inBackend = ${documentNode.context.inBackend}
+            @if.inBackend = ${renderingMode.isEdit || renderingMode.isPreview}
             templatePath = 'resource://NEOSidekick.AiAssistant/Public/GuestFrameStyle.html'
         }
     }

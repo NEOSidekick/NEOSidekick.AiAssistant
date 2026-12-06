@@ -7,6 +7,7 @@ namespace NEOSidekick\AiAssistant\Service\PatchValidation;
 use Neos\ContentRepository\Domain\Model\NodeInterface;
 use Neos\ContentRepository\Domain\Model\NodeType;
 use Neos\Flow\Annotations as Flow;
+use Neos\Neos\Domain\Service\SiteService;
 
 /**
  * What the validator knows about an anchored node before the batch is executed.
@@ -121,6 +122,38 @@ final class NodeDescriptor
         }
 
         return $this->parent;
+    }
+
+    /**
+     * Whether the node is created automatically with its parent (`childNodes:` of the parent's node
+     * type) and therefore exists as long as the parent does.
+     */
+    public function isAutoCreated(): bool
+    {
+        if ($this->storedNode === null) {
+            return $this->autoCreatedChildName !== null;
+        }
+        $parentNode = $this->storedNode->getParent();
+
+        return $parentNode !== null
+            && array_key_exists($this->storedNode->getName(), $parentNode->getNodeType()->getAutoCreatedChildNodes());
+    }
+
+    /**
+     * Whether this is the root page of a site. Pending nodes never are: a node that would be created
+     * above a site is refused, so everything a batch creates lies inside of one.
+     */
+    public function isSiteNode(): bool
+    {
+        return $this->storedNode !== null && $this->storedNode->getParentPath() === SiteService::SITES_ROOT_PATH;
+    }
+
+    /**
+     * Whether this is `/sites` or the root node. Whatever lies directly in them is outside of every site.
+     */
+    public function isAboveSiteNodes(): bool
+    {
+        return $this->storedNode !== null && in_array($this->storedNode->getPath(), ['/', SiteService::SITES_ROOT_PATH], true);
     }
 
     /**

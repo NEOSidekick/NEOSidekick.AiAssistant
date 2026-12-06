@@ -409,6 +409,8 @@ class PatchValidator
             }
         }
 
+        $this->refuseParentAboveSiteNodes($actualParent, 'created', $patchIndex, 'createNode', $patch->getPositionRelativeToNodeId());
+
         // Validate node type is allowed as child of the actual parent
         if (!$actualParent->allowsChildNodeType($nodeType)) {
             throw new PatchFailedException(
@@ -465,6 +467,7 @@ class PatchValidator
     {
         // Validate source node exists
         $node = $this->resolveAnchor($patch->getNodeId(), 'nodeId', $patchIndex, 'moveNode', $context);
+        $this->refuseFixedNode($node, 'moved', $patchIndex, 'moveNode', $patch->getNodeId());
 
         // Validate target node exists
         $targetNode = $this->resolveAnchor($patch->getTargetNodeId(), 'targetNodeId', $patchIndex, 'moveNode', $context);
@@ -487,6 +490,8 @@ class PatchValidator
                 );
             }
         }
+
+        $this->refuseParentAboveSiteNodes($newParentNode, 'moved', $patchIndex, 'moveNode', $patch->getNodeId());
 
         // Validate node type constraints in the new location
         if (!$newParentNode->allowsChildNodeType($node->getNodeType())) {
@@ -519,10 +524,69 @@ class PatchValidator
     {
         // Validate node exists
         $node = $this->resolveAnchor($patch->getNodeId(), 'nodeId', $patchIndex, 'deleteNode', $context);
+        $this->refuseFixedNode($node, 'deleted', $patchIndex, 'deleteNode', $patch->getNodeId());
 
         // A deleted pending node stops being addressable: later anchors on its ref are undefined
         if ($node->isPendingNode()) {
             unset($this->pendingNodes[$node->getRef()]);
+        }
+    }
+
+    /**
+     * Refuse to delete or move a node the Neos UI offers neither "delete" nor "cut" for: a site node
+     * and a node created automatically with its parent. Neos itself checks neither, only its UI does.
+     *
+     * @param string $action "deleted" or "moved", for the message
+     * @throws PatchFailedException
+     */
+    private function refuseFixedNode(NodeDescriptor $node, string $action, int $patchIndex, string $operation, string $anchor): void
+    {
+        $message = null;
+        if ($node->isAboveSiteNodes()) {
+            $message = sprintf('%s lies above the site nodes and cannot be %s.', ucfirst($node->getLabel()), $action);
+        } elseif ($node->isSiteNode()) {
+            $message = sprintf(
+                '%s is a site node, the root page of a site. It cannot be %s, just as in the Neos UI. '
+                . 'Do not retry this change; tell the editor that sites are managed in the Neos site management.',
+                ucfirst($node->getLabel()),
+                $action
+            );
+        } elseif ($node->isAutoCreated()) {
+            $parent = $node->getParent();
+            $message = sprintf(
+                '%s is created automatically with its parent%s and exists as long as that parent does, so it cannot '
+                . 'be %s, just as in the Neos UI. Change its content, or the parent, instead.',
+                ucfirst($node->getLabel()),
+                $parent === null ? '' : sprintf(' %s (%s)', $parent->getLabel(), $parent->getNodeType()->getName()),
+                $action
+            );
+        }
+
+        if ($message !== null) {
+            throw new PatchFailedException($message, $patchIndex, $operation, $anchor);
+        }
+    }
+
+    /**
+     * Refuse a new parent above the site nodes: what lies next to a site node belongs to no site.
+     * The Neos UI offers no such position, while the node type of `/sites` allows every child.
+     *
+     * @param string $action "created" or "moved", for the message
+     * @throws PatchFailedException
+     */
+    private function refuseParentAboveSiteNodes(NodeDescriptor $parent, string $action, int $patchIndex, string $operation, string $anchor): void
+    {
+        if ($parent->isAboveSiteNodes()) {
+            throw new PatchFailedException(
+                sprintf(
+                    'Nothing can be %s next to a site node, because it would lie outside of every site. '
+                    . 'Use position "into" with the site node or one of its pages.',
+                    $action
+                ),
+                $patchIndex,
+                $operation,
+                $anchor
+            );
         }
     }
 

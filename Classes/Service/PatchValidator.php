@@ -448,6 +448,9 @@ class PatchValidator
             if (!is_bool($properties['_hidden'])) {
                 throw new PatchFailedException('Property "_hidden" must be true or false.', $patchIndex, 'updateNode', $patch->getNodeId());
             }
+            if ($properties['_hidden']) {
+                $this->refuseHidingFixedNodeWithoutInspectorOption($node, $patchIndex, $patch->getNodeId());
+            }
             unset($properties['_hidden']);
         }
 
@@ -565,6 +568,35 @@ class PatchValidator
         if ($message !== null) {
             throw new PatchFailedException($message, $patchIndex, $operation, $anchor);
         }
+    }
+
+    /**
+     * Refuse to hide a site node or an auto-created node whose node type has no "hidden" option in
+     * the inspector. The Neos UI disables its "hide" button for these nodes, so the inspector is the
+     * only place where an editor can hide one, and a content collection does not have the option.
+     * Showing a node again is never refused.
+     *
+     * @throws PatchFailedException
+     */
+    private function refuseHidingFixedNodeWithoutInspectorOption(NodeDescriptor $node, int $patchIndex, string $anchor): void
+    {
+        $isFixed = $node->isAboveSiteNodes() || $node->isSiteNode() || $node->isAutoCreated();
+        if (!$isFixed || $node->getNodeType()->getConfiguration('properties._hidden.ui.inspector.group') !== null) {
+            return;
+        }
+
+        throw new PatchFailedException(
+            sprintf(
+                '%s cannot be hidden: it is a site node or is created automatically with its parent, and its node type "%s" '
+                . 'has no "hidden" option in the Neos inspector, so the editor cannot hide it in the Neos UI either. '
+                . 'Hide its content, or the parent, instead.',
+                ucfirst($node->getLabel()),
+                $node->getNodeType()->getName()
+            ),
+            $patchIndex,
+            'updateNode',
+            $anchor
+        );
     }
 
     /**

@@ -1043,8 +1043,9 @@ A request does nothing its user could not do in the Neos UI. Neos applies its no
 | `createVariant` | The user may not edit the new variant, or a parent page that gets its variant on the way | At execution, the request is rolled back |
 | `moveNode`, `deleteNode` | The node is a site node, or an auto-created child node such as `main` of a page, also as `$<ref>/<childName>`. Its content can still be changed, moved and deleted | In the validation pre-pass (`rollbackPerformed: false`) |
 | `createNode`, `moveNode` | The new parent lies above the site nodes, so the node would lie next to a site node and belong to no site | In the validation pre-pass |
+| `updateNode` with `"_hidden": true` | The node is a site node or an auto-created child node, and its node type has no "hidden" option in the Neos inspector, as a content collection such as `main`. Showing a node again is never refused | In the validation pre-pass |
 
-A refusal for a missing right says so and tells the caller not to retry. Sites are no boundary: with the rights, a node can be moved into another site. An installation without node privileges only sees the last two rows.
+A refusal for a missing right says so and tells the caller not to retry. Sites are no boundary: with the rights, a node can be moved into another site. An installation without node privileges only sees the last three rows.
 
 ### Content Dimensions and Fallbacks
 

@@ -8,9 +8,9 @@ use NEOSidekick\AiAssistant\Service\NodePatchService;
 use NEOSidekick\AiAssistant\Tests\Functional\FunctionalTestCase;
 
 /**
- * Some nodes are fixed in the Neos UI: it offers neither "delete" nor "cut" for a site node and
- * for a node created automatically with its parent (`childNodes:` of the parent's node type), and
- * it offers no position next to a site node. Neos 8 itself checks none of this, so apply-patches
+ * Some nodes are fixed in the Neos UI: it offers neither "delete", "cut" nor "hide" for a site node
+ * and for a node created automatically with its parent (`childNodes:` of the parent's node type),
+ * and it offers no position next to a site node. Neos 8 itself checks none of this, so apply-patches
  * has to, or the agent could remove a whole site or the `main` collection of a page.
  *
  * The site `example` has the page `fixed` with the auto-created nodes `main` and `intro` and one
@@ -180,6 +180,64 @@ class NodePatchServiceFixedNodesTest extends FunctionalTestCase
     }
 
     /**
+     * The Neos UI disables its "hide" button for a fixed node. What is left is the checkbox in the
+     * inspector, which a content collection does not have.
+     *
+     * @test
+     */
+    public function anAutoCreatedNodeWithoutTheHiddenOptionInTheInspectorIsNotHidden(): void
+    {
+        $result = $this->applyPatches([$this->hidePatch($this->ids['main'], true)]);
+
+        $this->assertRefused($result, 'updateNode', 'cannot be hidden');
+        $this->assertFalse($this->getNode('main')->isHidden());
+    }
+
+    /**
+     * @test
+     */
+    public function anAutoCreatedCollectionOfAPageCreatedInTheSameBatchIsNotHidden(): void
+    {
+        $result = $this->applyPatches([
+            [
+                'operation' => 'createNode',
+                'positionRelativeToNodeId' => $this->ids['site'],
+                'position' => 'into',
+                'nodeType' => self::PAGE_NODE_TYPE,
+                'properties' => ['title' => 'New page'],
+                'ref' => 'page',
+            ],
+            $this->hidePatch('$page/main', true),
+        ]);
+
+        $this->assertRefused($result, 'updateNode', 'cannot be hidden');
+    }
+
+    /**
+     * A site node and an auto-created text have the checkbox in the inspector, so the editor can
+     * hide them. Showing a node again is never refused.
+     *
+     * @test
+     */
+    public function fixedNodesWithTheHiddenOptionInTheInspectorAreHiddenAndACollectionIsShownAgain(): void
+    {
+        $this->getNode('main')->setHidden(true);
+        $this->resetContentRepositoryState();
+
+        $result = $this->applyPatches([
+            $this->hidePatch($this->ids['site'], true),
+            $this->hidePatch($this->ids['intro'], true),
+            $this->hidePatch($this->ids['main'], false),
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->resetContentRepositoryState();
+        $this->assertTrue($this->getNode('site')->isHidden());
+        $this->assertTrue($this->getNode('intro')->isHidden());
+        $this->assertFalse($this->getNode('main')->isHidden());
+    }
+
+    /**
      * The rules fix the nodes themselves, not what the editor does with their content or around them.
      *
      * @test
@@ -216,6 +274,14 @@ class NodePatchServiceFixedNodesTest extends FunctionalTestCase
             'targetNodeId' => $this->ids[$targetNodeName],
             'position' => $position,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function hidePatch(string $anchor, bool $hidden): array
+    {
+        return ['operation' => 'updateNode', 'nodeId' => $anchor, 'properties' => ['_hidden' => $hidden]];
     }
 
     /**

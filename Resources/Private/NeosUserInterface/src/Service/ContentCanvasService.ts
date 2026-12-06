@@ -30,8 +30,14 @@ export const shouldReloadContentCanvas = (writtenDocumentNodeId: unknown, openDo
     return writtenDocumentNodeId.trim() === openDocumentNodeId;
 }
 
-export const createContentCanvasService = (globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService): ContentCanvasService => {
-    return new ContentCanvasService(globalRegistry, store, iFrameApiService);
+/** `configuration.nodeTree` of the Neos UI, the settings of its page tree. */
+export interface NodeTreeConfiguration {
+    loadingDepth?: number;
+    presets?: {default?: {baseNodeType?: string}};
+}
+
+export const createContentCanvasService = (globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService, nodeTreeConfiguration?: NodeTreeConfiguration): ContentCanvasService => {
+    return new ContentCanvasService(globalRegistry, store, iFrameApiService, nodeTreeConfiguration);
 }
 
 export class ContentCanvasService {
@@ -47,11 +53,15 @@ export class ContentCanvasService {
     /** Results already forwarded; a page view of the popup reports each one once, this guards the rest. */
     private forwardedReviewResults: Set<string> = new Set();
     private listensToReviewPopups: boolean = false;
+    private nodeTreeConfiguration?: NodeTreeConfiguration;
+    /** Counts the document tree refreshes; only the response of the newest one is applied. */
+    private documentNodeTreeRefresh: number = 0;
 
-    constructor(globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService) {
+    constructor(globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService, nodeTreeConfiguration?: NodeTreeConfiguration) {
         this.globalRegistry = globalRegistry;
         this.store = store;
         this.iFrameApiService = iFrameApiService;
+        this.nodeTreeConfiguration = nodeTreeConfiguration;
 
         this.iFrameApiService.listenToMessages(this.handleMessage);
     }
@@ -258,9 +268,56 @@ export class ContentCanvasService {
             });
     }
 
+    /**
+     * Loads the nodes the page tree shows, with the same query as the Neos UI's own reload
+     * (neos-ui-sagas CR/NodeOperations/reloadState.js), and merges them into the store.
+     *
+     * The host's `reloadState` is not used: its SET_STATE sets the open page back to the one
+     * open when the request started and clears the selection, and with `merge` it merges child
+     * lists index by index, so deleted and moved pages stay in the tree. The writes come from
+     * chats the editor may not look at, while the editor works on. MERGE replaces the document
+     * children of each node it gets, keeps their content children and leaves the open page
+     * and the selection alone.
+     *
+     * Writes of several chats overlap; only the response of the newest refresh is applied, so
+     * an older tree never replaces a newer one. The page tree loading indicator is not set:
+     * the host keeps it as a list of node paths and SET_AS_LOADED removes every entry of a
+     * path, so the plugin would end the host's own indicator on the site node (shown while it
+     * loads the parents of a page the editor opened) early.
+     */
     private reloadDocumentNodeTree(): void {
-        // Reuse the same action as the document-tree refresh button.
-        this.store.dispatch(actions.CR.Nodes.reloadState({merge: true}));
+        const refresh = ++this.documentNodeTreeRefresh;
+        const state = this.store.getState();
+        const siteNodeContextPath = state?.cr?.nodes?.siteNode;
+        const documentNodeContextPath = state?.cr?.nodes?.documentNode;
+        if (!siteNodeContextPath) {
+            return;
+        }
+        const baseNodeType = this.nodeTreeConfiguration?.presets?.default?.baseNodeType || 'Neos.Neos:Document';
+        const loadingDepth = this.nodeTreeConfiguration?.loadingDepth ?? 4;
+        const {q} = backend.get();
+
+        q([siteNodeContextPath, documentNodeContextPath]).neosUiDefaultNodes(
+            baseNodeType,
+            loadingDepth,
+            state?.ui?.pageTree?.toggled || [],
+            state?.cr?.nodes?.clipboard || []
+        ).getForTree('PAGE_TREE')
+            .then((nodes: Array<{contextPath: string}>) => {
+                // A newer refresh is under way, or the editor switched to another site or
+                // language: this response is outdated.
+                if (refresh !== this.documentNodeTreeRefresh || this.store.getState()?.cr?.nodes?.siteNode !== siteNodeContextPath) {
+                    return;
+                }
+                const nodeMap = nodes.reduce((map: Record<string, object>, node) => {
+                    map[node.contextPath] = node;
+                    return map;
+                }, {});
+                this.store.dispatch(actions.CR.Nodes.merge(nodeMap));
+            })
+            .catch((error: unknown) => {
+                console.error('Could not refresh the Neos document tree after NEOSidekick content update.', error);
+            });
     }
 
     private reloadContentCanvas(): void {

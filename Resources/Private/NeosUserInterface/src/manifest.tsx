@@ -48,7 +48,7 @@ const preconnectTo = (origin: string): void => {
     document.head.appendChild(link);
 };
 
-manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry<any>, {store, frontendConfiguration}) => {
+manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry<any>, {store, frontendConfiguration, configuration: neosUiConfiguration}) => {
     const configuration = frontendConfiguration['NEOSidekick.AiAssistant'] as SidekickFrontendConfiguration;
     initializeEditor(globalRegistry, configuration?.enabled);
 
@@ -79,7 +79,7 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
     preconnectTo(assistantFrameOrigin);
     const iFrameApiService = createIFrameApiService(assistantFrameOrigin);
     neosidekickRegistry.set('iFrameApiService', iFrameApiService);
-    const contentCanvasService = createContentCanvasService(globalRegistry, store, iFrameApiService);
+    const contentCanvasService = createContentCanvasService(globalRegistry, store, iFrameApiService, neosUiConfiguration?.nodeTree);
     neosidekickRegistry.set('contentCanvasService', contentCanvasService);
     const nodeTypesRegistry = globalRegistry.get('@neos-project/neos-ui-contentrepository');
     const contentTreeService = new ContentTreeService(store, nodeTypesRegistry);

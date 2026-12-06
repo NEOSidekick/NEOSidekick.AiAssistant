@@ -36,7 +36,8 @@ final class PatchResult implements JsonSerializable
     /**
      * Identifiers of the documents (pages) the batch changed: for each changed node the node
      * itself if it is a document, else its closest document ancestor. A moved node names the
-     * document it left and the one it moved to.
+     * document it left and the one it moved to. A deleted or moved document also names every
+     * document below it, and createVariant names the parent variants it had to create.
      *
      * @var array<int, string>
      */

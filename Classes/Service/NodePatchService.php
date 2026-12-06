@@ -228,6 +228,21 @@ class NodePatchService
     }
 
     /**
+     * Remember the pages below a page that is deleted or moved: their addresses change with it,
+     * or they are gone. Content nodes have no pages below them.
+     */
+    private function rememberDocumentsBelow(NodeInterface $node): void
+    {
+        if (!$node->getNodeType()->isOfType('Neos.Neos:Document')) {
+            return;
+        }
+        foreach ($node->getChildNodes('Neos.Neos:Document') as $childNode) {
+            $this->changedDocumentNodeIds[$childNode->getIdentifier()] = true;
+            $this->rememberDocumentsBelow($childNode);
+        }
+    }
+
+    /**
      * Resolve an anchor field: `$<ref>` and `$<ref>/<childName>` through the nodes created so far in this
      * batch (the child via {@see NodeInterface::getNode()}, which sees unflushed nodes), anything else through
      * the context as a node identifier.
@@ -662,8 +677,10 @@ class NodePatchService
                 }
             }
 
-            // The document the node leaves changes as well as the one it moves to
+            // The document the node leaves changes as well as the one it moves to. A moved page
+            // takes the pages below it along.
             $this->rememberChangedDocumentOf($node);
+            $this->rememberDocumentsBelow($node);
 
             // Execute move based on position
             switch ($patch->getPosition()) {
@@ -759,6 +776,9 @@ class NodePatchService
             throw new PatchFailedException(sprintf('Failed to create the variant of "%s": %s', $nodeId, $e->getMessage()), $index, 'createVariant', $nodeId, $e);
         }
         $this->rememberChangedDocumentOf($variantNode);
+        foreach ($createdParentVariants as $createdParentVariant) {
+            $this->changedDocumentNodeIds[$createdParentVariant] = true;
+        }
 
         return [
             'index' => $index,
@@ -819,6 +839,7 @@ class NodePatchService
 
             $nodeId = $node->getIdentifier();
             $this->rememberChangedDocumentOf($node);
+            $this->rememberDocumentsBelow($node);
             $node->remove();
 
             return $nodeId;

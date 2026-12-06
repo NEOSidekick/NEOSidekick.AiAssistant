@@ -1,92 +1,168 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'vitest';
-import {transformSync} from 'esbuild';
+import {createContentRepository, createHostStore, loadContentCanvasService, loadModule} from '../../testing/neosUiHost.js';
 
-const serviceCode = transformSync(readFileSync(new URL('./ContentCanvasService.ts', import.meta.url), 'utf8'), {
-    loader: 'ts', format: 'cjs', target: 'es2020'
-}).code;
-const openIdentifier = 'cfd828ae-4540-4ad1-852f-36a2a2324fde';
-const otherIdentifier = '0b7c8a1e-2f4d-4c55-9a3e-6d1f0e2b9c11';
-const openContextPath = '/sites/example/contact@user-editor;language=de';
+// `reload-content` contract: data: {sourceTool, toolCallId, documentNodeIds?: string[]}, one
+// message per write. Workspace info and document tree are refreshed for every message, the
+// canvas only when the open page is in the list (or the list is missing or malformed). The
+// store is the real Neos UI 8.4.3 node store (see testing/neosUiHost.js).
 
-function setup({cached = [{identifier: openIdentifier, contextPath: openContextPath}]} = {}) {
-    const events = [];
-    let workspaceInfoRequests = 0;
-    const backend = {get: () => ({
-        endpoints: {getWorkspaceInfo: async () => {
-            workspaceInfoRequests++;
-            return {};
-        }},
-        q: () => ({neosUiDefaultNodes: () => ({getForTree: async () => [{contextPath: openContextPath}]})})
-    })};
-    const module = {exports: {}};
-    new Function('require', 'module', 'exports', serviceCode)(name => {
-        if (name === '@neos-project/neos-ui-redux-store') return {
-            actions: {
-                UI: {FlashMessages: {add: (...args) => ({type: 'flash', args})}},
-                CR: {Workspaces: {update: () => ({type: 'workspaces-update'})}, Nodes: {merge: nodeMap => ({type: 'nodes-merge', nodeMap})}},
-            },
-            actionTypes: {UI: {ContentCanvas: {RELOAD: 'canvas-reload'}}},
-        };
-        if (name === '@neos-project/neos-ui-backend-connector') return backend;
-        throw new Error(`Unexpected runtime dependency: ${name}`);
-    }, module, module.exports);
-    let handler;
-    new module.exports.ContentCanvasService(
-        {get: () => ({translate: (_key, fallback) => fallback})},
-        {
-            getState: () => ({
-                cr: {nodes: {siteNode: '/sites/example@user-editor;language=de', documentNode: openContextPath, byContextPath: Object.fromEntries(cached.map(n => [n.contextPath, n]))}},
-                ui: {contentCanvas: {src: '/neos/preview?node=contact'}}
-            }),
-            dispatch: event => events.push(event)
-        },
-        {listenToMessages: fn => {handler = fn;}}
-    );
+const context = 'user-editor;language=de';
+const site = '/sites/example';
+const idSite = '11111111-2222-4333-8444-555555555555';
+const idA = 'cfd828ae-4540-4ad1-852f-36a2a2324fde';
+const idB = '0b7c8a1e-2f4d-4c55-9a3e-6d1f0e2b9c11';
+const idC = '5f1d2e3c-4b5a-4987-8a6b-7c8d9e0f1a2b';
+const RELOAD = 'UI.ContentCanvas.RELOAD';
+
+function setup({open = `${site}/b/c`} = {}) {
+    const repository = createContentRepository({context, pages: {
+        [site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB, [`${site}/b/c`]: idC,
+    }});
+    const cp = repository.contextPath;
+    const host = createHostStore({repository, siteNodePath: cp(site), documentNodePath: cp(open)});
+    const service = loadContentCanvasService(host, repository);
     return {
-        shouldReloadContentCanvas: module.exports.shouldReloadContentCanvas,
-        async reloadContent(data) {
-            handler({data: {version: '1.0', eventName: 'reload-content', data}});
-            await new Promise(resolve => setImmediate(resolve));
-            return {
-                types: events.map(event => event.type),
-                workspaceInfoRequests
-            };
-        }
+        repository, host, service, cp,
+        /** Sends the message and answers the tree request it causes. */
+        async write(data) {
+            await service.reloadContent({sourceTool: 'apply-patches', toolCallId: 'call-1', ...data});
+            await repository.respond();
+        },
+        canvasReloads: () => host.dispatched.filter(action => action.type === RELOAD).map(action => action.payload.uri),
+        canvas: () => ({src: host.state.ui.contentCanvas.src, documentNode: host.state.cr.nodes.documentNode}),
     };
 }
 
-test('reloads counter, tree and canvas when no document is named (older chat app)', async () => {
-    const result = await setup().reloadContent({sourceTool: 'apply-patches', toolCallId: 'call-1'});
-    assert.equal(result.workspaceInfoRequests, 1);
-    assert.deepEqual(result.types, ['canvas-reload', 'workspaces-update', 'nodes-merge']);
+test('reloads the canvas when the list names the open page', async () => {
+    const fixture = setup();
+    await fixture.write({documentNodeIds: [idA, idC]});
+
+    assert.deepEqual(fixture.canvasReloads(), [fixture.repository.render(`${site}/b/c`).uri]);
+    assert.equal(fixture.repository.workspaceInfoRequests, 1);
+    assert.equal(fixture.repository.treeRequests.length, 1);
 });
 
-test('reloads counter, tree and canvas when the open document was written', async () => {
-    const result = await setup().reloadContent({sourceTool: 'apply-patches', toolCallId: 'call-1', documentNodeId: openIdentifier});
-    assert.equal(result.workspaceInfoRequests, 1);
-    assert.deepEqual(result.types, ['canvas-reload', 'workspaces-update', 'nodes-merge']);
+test('refreshes workspace info and tree but keeps the canvas when the list names only other pages', async () => {
+    const fixture = setup();
+    await fixture.write({documentNodeIds: [idA, idB]});
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+    assert.equal(fixture.repository.workspaceInfoRequests, 1);
+    assert.equal(fixture.repository.treeRequests.length, 1);
 });
 
-test('refreshes counter and tree but keeps the canvas when another document was written', async () => {
-    const result = await setup().reloadContent({sourceTool: 'apply-patches', toolCallId: 'call-1', documentNodeId: otherIdentifier});
-    assert.equal(result.workspaceInfoRequests, 1);
-    assert.deepEqual(result.types, ['workspaces-update', 'nodes-merge']);
-});
-
-test('reloads the canvas as before when the identifier of the open document is unknown', async () => {
-    const result = await setup({cached: []}).reloadContent({documentNodeId: otherIdentifier});
-    assert.deepEqual(result.types, ['canvas-reload', 'workspaces-update', 'nodes-merge']);
-});
-
-test('treats an empty or malformed document id as absent', () => {
-    const {shouldReloadContentCanvas} = setup();
-    for (const writtenId of [undefined, null, '', '   ', 42, {}]) {
-        assert.equal(shouldReloadContentCanvas(writtenId, openIdentifier), true);
+test('reloads the canvas as before when the list is missing, empty or not a list of identifiers', async () => {
+    const messages = [
+        {},
+        {documentNodeIds: []},
+        {documentNodeIds: idA},
+        {documentNodeIds: [idA, 42]},
+        {documentNodeIds: [idA, '  ']},
+        {documentNodeIds: {0: idA}},
+        // The single field of the previous contract is gone.
+        {documentNodeId: idA},
+    ];
+    for (const data of messages) {
+        const fixture = setup();
+        await fixture.write(data);
+        assert.equal(fixture.canvasReloads().length, 1, JSON.stringify(data));
     }
-    assert.equal(shouldReloadContentCanvas(` ${openIdentifier} `, openIdentifier), true);
-    assert.equal(shouldReloadContentCanvas(otherIdentifier, openIdentifier), false);
+});
+
+test('reloads the canvas as before when the identifier of the open page is unknown', () => {
+    const {shouldReloadContentCanvas} = loadModule(readFileSync(new URL('./ContentCanvasService.ts', import.meta.url), 'utf8'), {
+        '@neos-project/neos-ui-redux-store': {},
+        '@neos-project/neos-ui-backend-connector': {},
+    });
+    assert.equal(shouldReloadContentCanvas([idA], null), true);
+    assert.equal(shouldReloadContentCanvas([` ${idA} `], idA), true);
+    assert.equal(shouldReloadContentCanvas([idB], idA), false);
     // A context path is not the identifier the content tree reports.
-    assert.equal(shouldReloadContentCanvas(openContextPath, openIdentifier), false);
+    assert.equal(shouldReloadContentCanvas([`${site}/a@${context}`], idA), false);
+});
+
+test('opens the closest remaining parent page when the open page was deleted', async () => {
+    const fixture = setup();
+    fixture.repository.remove(`${site}/b/c`);
+    await fixture.write({documentNodeIds: [idC]});
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/b`).uri, documentNode: fixture.cp(`${site}/b`)});
+});
+
+test('opens the closest remaining page above when a parent of the open page was deleted', async () => {
+    const fixture = setup();
+    fixture.repository.remove(`${site}/b`);
+    await fixture.write({documentNodeIds: [idB, idC]});
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(site).uri, documentNode: fixture.cp(site)});
+});
+
+test('opens the open page at its new place when it was moved', async () => {
+    const fixture = setup();
+    fixture.repository.move(`${site}/b/c`, `${site}/a`);
+    await fixture.write({documentNodeIds: [idC]});
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/a/c`).uri, documentNode: fixture.cp(`${site}/a/c`)});
+});
+
+test('opens the open page at its new place when a parent of it was moved', async () => {
+    const fixture = setup();
+    fixture.repository.move(`${site}/b`, `${site}/a`);
+    await fixture.write({documentNodeIds: [idB, idC]});
+
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/a/b/c`).uri, documentNode: fixture.cp(`${site}/a/b/c`)});
+});
+
+test('looks the moved page up when the page tree does not show its new place', async () => {
+    const fixture = setup();
+    fixture.repository.move(`${site}/b/c`, `${site}/a`);
+    fixture.repository.omitFromTree.add(`${site}/a/c`);
+    await fixture.write({documentNodeIds: [idC]});
+
+    assert.deepEqual(fixture.repository.lookups, [{contextPaths: fixture.cp(site), selector: '#' + idC}]);
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/a/c`).uri, documentNode: fixture.cp(`${site}/a/c`)});
+});
+
+test('moves away from a deleted open page even when the message does not name it', async () => {
+    const fixture = setup();
+    fixture.repository.remove(`${site}/b/c`);
+    await fixture.write({documentNodeIds: [idB]});
+
+    assert.deepEqual(fixture.canvas(), {src: fixture.repository.render(`${site}/b`).uri, documentNode: fixture.cp(`${site}/b`)});
+});
+
+test('leaves the page alone that the editor opened while the tree was loading', async () => {
+    const fixture = setup();
+    fixture.repository.remove(`${site}/b/c`);
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+    fixture.host.openPage(fixture.cp(`${site}/a`));
+    await fixture.repository.respond();
+
+    assert.deepEqual(fixture.canvasReloads(), []);
+    assert.equal(fixture.host.state.cr.nodes.documentNode, fixture.cp(`${site}/a`));
+});
+
+test('reloads the canvas once for overlapping writes, after the newest tree arrived', async () => {
+    const fixture = setup();
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+    await fixture.service.reloadContent({documentNodeIds: [idA]});
+    assert.deepEqual(fixture.canvasReloads(), []);
+
+    await fixture.repository.respond(0);
+    assert.deepEqual(fixture.canvasReloads(), [], 'the older tree is not applied');
+    await fixture.repository.respond(1);
+    assert.equal(fixture.canvasReloads().length, 1);
+});
+
+test('reloads the canvas when the tree cannot be loaded', async () => {
+    const fixture = setup();
+    await fixture.service.reloadContent({documentNodeIds: [idC]});
+    await fixture.repository.fail();
+
+    assert.equal(fixture.canvasReloads().length, 1);
 });

@@ -84,6 +84,10 @@ export function createContentRepository({context, pages}) {
         render,
         renderAll: () => Object.keys(byPath).map(render),
         treeRequests: [],
+        workspaceInfoRequests: 0,
+        /** Paths the page tree query leaves out, like collapsed parts of a large tree. */
+        omitFromTree: new Set(),
+        lookups: [],
         remove(path) {
             byPath = Object.fromEntries(Object.entries(byPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
         },
@@ -111,13 +115,16 @@ export function createContentRepository({context, pages}) {
         },
         backend: {
             get: () => ({
-                endpoints: {getWorkspaceInfo: async () => ({})},
+                endpoints: {getWorkspaceInfo: async () => {
+                    repository.workspaceInfoRequests++;
+                    return {};
+                }},
                 q: contextPaths => ({
                     neosUiDefaultNodes: (...args) => ({
                         getForTree: usage => {
                             repository.treeRequests.push({contextPaths, args, usage});
                             // Context paths that do not resolve are ignored, as in flowQueryAction.
-                            const nodes = Object.keys(byPath).map(render);
+                            const nodes = Object.keys(byPath).filter(path => !repository.omitFromTree.has(path)).map(render);
                             let resolve, reject;
                             const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
                             pending.push({nodes, resolve, reject});
@@ -125,7 +132,10 @@ export function createContentRepository({context, pages}) {
                         },
                     }),
                     find: selector => ({
-                        get: async () => Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render),
+                        get: async () => {
+                            repository.lookups.push({contextPaths, selector});
+                            return Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render);
+                        },
                     }),
                 }),
             }),
@@ -145,7 +155,7 @@ export const flush = async () => {
  * takeLatest semantics), so a plugin that still dispatched it would be tested against what the
  * host really does. The page tree starts as Neos loads it: a MERGE of the page tree nodes.
  */
-export function createHostStore({repository, siteNodePath, documentNodePath, contentNodes = {}, nodeTreeConfiguration}) {
+export function createHostStore({repository, siteNodePath, documentNodePath, contentNodes = {}, nodeTreeConfiguration = {loadingDepth: 4, presets: {default: {baseNodeType: 'Neos.Neos:Document'}}}}) {
     const configuration = {nodeTree: nodeTreeConfiguration};
     const dispatched = [];
     const state = {

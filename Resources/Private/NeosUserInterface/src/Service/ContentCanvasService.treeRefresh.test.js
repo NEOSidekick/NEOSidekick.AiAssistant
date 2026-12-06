@@ -13,7 +13,7 @@ const idC = '5f1d2e3c-4b5a-4987-8a6b-7c8d9e0f1a2b';
 const idD = '9a8b7c6d-5e4f-4321-8fed-cba987654321';
 const idSite = '11111111-2222-4333-8444-555555555555';
 /** The reload-content message of a write that changed the given pages. */
-const write = documentNodeIds => ({sourceTool: 'apply-patches', toolCallId: 'call-1', documentNodeId: documentNodeIds[0]});
+const write = documentNodeIds => ({sourceTool: 'apply-patches', toolCallId: 'call-1', documentNodeIds});
 const nodeTreeConfiguration = {loadingDepth: 4, presets: {default: {baseNodeType: 'Neos.Neos:Document'}}};
 
 function setup({pages = {[site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB, [`${site}/b/c`]: idC}, open = `${site}/a`} = {}) {

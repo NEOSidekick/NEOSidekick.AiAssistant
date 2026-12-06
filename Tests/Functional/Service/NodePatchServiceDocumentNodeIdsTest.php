@@ -23,6 +23,8 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     private string $pageATextIdentifier;
     private string $pageBIdentifier;
     private string $pageBMainIdentifier;
+    private string $childIdentifier;
+    private string $grandchildIdentifier;
 
     public function setUp(): void
     {
@@ -35,12 +37,18 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $pageAText->setProperty('text', 'on page A');
         $pageB = $exampleSiteNode->createNode('page-b', $this->nodeTypeManager->getNodeType(self::PAGE_NODE_TYPE));
         $pageB->setProperty('title', 'Page B');
+        $child = $pageA->createNode('child', $this->nodeTypeManager->getNodeType(self::PAGE_NODE_TYPE));
+        $child->setProperty('title', 'Child of A');
+        $grandchild = $child->createNode('grandchild', $this->nodeTypeManager->getNodeType(self::PAGE_NODE_TYPE));
+        $grandchild->setProperty('title', 'Grandchild of A');
 
         $this->pageAIdentifier = $pageA->getIdentifier();
         $this->pageAMainIdentifier = $pageA->getNode('main')->getIdentifier();
         $this->pageATextIdentifier = $pageAText->getIdentifier();
         $this->pageBIdentifier = $pageB->getIdentifier();
         $this->pageBMainIdentifier = $pageB->getNode('main')->getIdentifier();
+        $this->childIdentifier = $child->getIdentifier();
+        $this->grandchildIdentifier = $grandchild->getIdentifier();
 
         $this->saveNodesAndTearDownRootNodeAndRepository();
         $this->setUpRootNodeAndRepository();
@@ -91,6 +99,28 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
         $this->assertSame([$this->pageAIdentifier], $result->getDocumentNodeIds());
+    }
+
+    /** @test */
+    public function deletingAPageNamesItAndEveryPageBelowIt(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'deleteNode', 'nodeId' => $this->pageAIdentifier],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->pageAIdentifier, $this->childIdentifier, $this->grandchildIdentifier], $result->getDocumentNodeIds());
+    }
+
+    /** @test */
+    public function movingAPageNamesItAndEveryPageBelowIt(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->childIdentifier, $this->grandchildIdentifier], $result->getDocumentNodeIds());
     }
 
     /** @test */

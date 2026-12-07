@@ -54,6 +54,30 @@
                 <source>Drag to resize, double-click to reset</source>
                 <target xml:lang="fr" state="translated">Faites glisser pour redimensionner, double-cliquez pour réinitialiser</target>
             </trans-unit>
+            <trans-unit id="chatSidebar.dragHint.keepDraggingForFullscreen" xml:space="preserve">
+                <source>Keep dragging for full screen</source>
+                <target xml:lang="fr" state="translated">Continuez à faire glisser pour le plein écran</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.dragHint.releaseForFullscreen" xml:space="preserve">
+                <source>Release for full screen</source>
+                <target xml:lang="fr" state="translated">Relâchez pour le plein écran</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.dragHint.keepDraggingToCollapse" xml:space="preserve">
+                <source>Keep dragging to collapse</source>
+                <target xml:lang="fr" state="translated">Continuez à faire glisser pour réduire</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.dragHint.releaseToCollapse" xml:space="preserve">
+                <source>Release to collapse</source>
+                <target xml:lang="fr" state="translated">Relâchez pour réduire</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.dragTarget.fullscreen" xml:space="preserve">
+                <source>Full screen</source>
+                <target xml:lang="fr" state="translated">Plein écran</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.dragTarget.collapse" xml:space="preserve">
+                <source>Collapse</source>
+                <target xml:lang="fr" state="translated">Réduire</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

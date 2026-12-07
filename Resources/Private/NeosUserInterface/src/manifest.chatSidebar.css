@@ -154,6 +154,80 @@ div[class*="_unappliedChangesOverlay"] {
   pointer-events: none !important;
 }
 
+/* After a release from a stretch, the edge glides back to the widest or narrowest width. */
+.neosidekick--settling .neosidekick_appWrapper {
+  transition: grid-template-columns 0.2s ease-out;
+}
+
+/**
+ * Past the open range: a dashed line where the sidebar goes fullscreen or collapses, and a
+ * label at the pointer that says what a release does.
+ */
+.neosidekick_dragHint {
+  pointer-events: none;
+}
+
+.neosidekick_dragHint__target {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  border-left: 2px dashed rgba(0, 173, 238, 0.7);
+}
+
+.neosidekick_dragHint__target--reached {
+  border-left: 2px solid #00adee;
+}
+
+.neosidekick_dragHint__targetLabel {
+  position: absolute;
+  top: 48px;
+  left: 6px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  background: #222;
+  border: 1px solid #00adee;
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.neosidekick_dragHint__targetLabel svg {
+  color: #00adee;
+}
+
+.neosidekick_dragHint__label {
+  position: fixed;
+  z-index: 4;
+  transform: translate(calc(-100% - 16px), -50%);
+  padding: 8px 12px;
+  background: #222;
+  border: 1px solid #00adee;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.neosidekick_dragHint__label--right {
+  transform: translate(16px, -50%);
+}
+
+.neosidekick_dragHint__progress {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  background: #3f3f3f;
+}
+
+.neosidekick_dragHint__progress > span {
+  display: block;
+  height: 100%;
+  background: #00adee;
+}
+
 .neosidekick_sideBar__title {
   position: relative;
   display: flex;

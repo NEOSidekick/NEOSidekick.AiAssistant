@@ -30,6 +30,12 @@ export const COLLAPSE_BELOW_WIDTH = 200;
 export const FULLSCREEN_ABOVE_SHARE = 0.75;
 /** One arrow key press moves the edge this far. */
 export const KEYBOARD_STEP = 16;
+/**
+ * Between the widest width and fullscreen, and between the narrowest width and collapsing,
+ * the edge follows the pointer at this share of its speed: it gives, so the editor sees that
+ * dragging on does something, but a release there keeps the widest or narrowest width.
+ */
+export const STRETCH_FACTOR = 0.3;
 
 const STORAGE_KEY = 'NEOSidekick';
 
@@ -47,6 +53,68 @@ export function resolveDraggedLayout(proposedWidth: number, windowWidth: number,
     }
 
     return {open: true, fullscreen: false, width: snapSidebarWidth(proposedWidth, windowWidth)};
+}
+
+/** What the label at the pointer says while the edge is dragged past the open range. */
+export type DragHint = 'keepDraggingForFullscreen' | 'releaseForFullscreen' | 'keepDraggingToCollapse' | 'releaseToCollapse';
+
+export interface DragPreview {
+    /** The layout a release now commits. */
+    layout: SidebarLayout;
+    /** The column width shown while the edge is stretched past the open range; null: the layout's own width. */
+    stretchedWidth: number | null;
+    hint: DragHint | null;
+    /** How far the stretch has come towards fullscreen or collapsing, from 0 to 1. */
+    progress: number | null;
+    /** The edge position, as a sidebar width, at which the hinted switch happens. */
+    thresholdWidth: number | null;
+}
+
+/**
+ * What a drag shows when the edge is at `proposedWidth`: the layout, plus the stretch and the
+ * hint that tell the editor that dragging on leads to fullscreen or collapses the sidebar.
+ * A drag that started fullscreen or collapsed gets no hint towards the state it came from.
+ */
+export function resolveDragPreview(proposedWidth: number, windowWidth: number, startLayout: SidebarLayout): DragPreview {
+    const layout = resolveDraggedLayout(proposedWidth, windowWidth, startLayout.width);
+    const halfWidth = windowWidth / 2;
+    const fullscreenWidth = windowWidth * FULLSCREEN_ABOVE_SHARE;
+    const fullscreenHints = !(startLayout.open && startLayout.fullscreen);
+    const collapseHints = startLayout.open;
+    const preview = (stretchedWidth: number | null, hint: DragHint | null, progress: number | null, thresholdWidth: number): DragPreview =>
+        hint === null
+            ? {layout, stretchedWidth, hint: null, progress: null, thresholdWidth: null}
+            : {layout, stretchedWidth, hint, progress, thresholdWidth};
+
+    if (!layout.open) {
+        return preview(null, collapseHints ? 'releaseToCollapse' : null, null, COLLAPSE_BELOW_WIDTH);
+    }
+
+    if (layout.fullscreen) {
+        return preview(null, fullscreenHints ? 'releaseForFullscreen' : null, null, fullscreenWidth);
+    }
+
+    if (proposedWidth > halfWidth) {
+        const stretch = proposedWidth - halfWidth;
+        return preview(
+            Math.round(halfWidth + stretch * STRETCH_FACTOR),
+            fullscreenHints ? 'keepDraggingForFullscreen' : null,
+            stretch / (fullscreenWidth - halfWidth),
+            fullscreenWidth,
+        );
+    }
+
+    if (proposedWidth < MIN_SIDEBAR_WIDTH) {
+        const stretch = MIN_SIDEBAR_WIDTH - proposedWidth;
+        return preview(
+            Math.round(MIN_SIDEBAR_WIDTH - stretch * STRETCH_FACTOR),
+            collapseHints ? 'keepDraggingToCollapse' : null,
+            stretch / (MIN_SIDEBAR_WIDTH - COLLAPSE_BELOW_WIDTH),
+            COLLAPSE_BELOW_WIDTH,
+        );
+    }
+
+    return {layout, stretchedWidth: null, hint: null, progress: null, thresholdWidth: null};
 }
 
 /** Clamps a dragged width to the open range and pulls it onto a nearby snap width. */

@@ -4,6 +4,7 @@ import {
     DEFAULT_SIDEBAR_LAYOUT,
     loadSidebarLayout,
     resolveDraggedLayout,
+    resolveDragPreview,
     resolveKeyboardLayout,
     saveSidebarLayout,
     SidebarLayout,
@@ -166,5 +167,75 @@ describe('loadSidebarLayout and saveSidebarLayout', () => {
             throw new Error('QuotaExceededError');
         }};
         expect(() => saveSidebarLayout(storage, open(402))).not.toThrow();
+    });
+});
+
+describe('resolveDragPreview', () => {
+    const collapsed: SidebarLayout = {open: false, fullscreen: false, width: 600};
+    const fullscreen: SidebarLayout = {open: true, fullscreen: true, width: 600};
+
+    it('shows no stretch and no hint inside the open range', () => {
+        expect(resolveDragPreview(700, WINDOW, open(402))).toEqual({
+            layout: open(700),
+            stretchedWidth: null,
+            hint: null,
+            progress: null,
+            thresholdWidth: null,
+        });
+    });
+
+    it('stretches past half of the window and points to fullscreen', () => {
+        // 1200 is 240 px past half (960); the edge shows 30 % of that.
+        expect(resolveDragPreview(1200, WINDOW, open(402))).toEqual({
+            layout: open('half'),
+            stretchedWidth: 1032,
+            hint: 'keepDraggingForFullscreen',
+            progress: 0.5,
+            thresholdWidth: 1440,
+        });
+    });
+
+    it('says to release once the drag has reached fullscreen', () => {
+        expect(resolveDragPreview(1500, WINDOW, open(402))).toMatchObject({
+            layout: {open: true, fullscreen: true, width: 402},
+            stretchedWidth: null,
+            hint: 'releaseForFullscreen',
+            progress: null,
+            thresholdWidth: 1440,
+        });
+    });
+
+    it('stretches below the narrowest width and points to collapsing', () => {
+        // 251 is 51 px below 302; the edge shows 30 % of that.
+        expect(resolveDragPreview(251, WINDOW, open(402))).toEqual({
+            layout: open(302),
+            stretchedWidth: 287,
+            hint: 'keepDraggingToCollapse',
+            progress: 0.5,
+            thresholdWidth: 200,
+        });
+    });
+
+    it('says to release once the drag has reached collapsing', () => {
+        expect(resolveDragPreview(150, WINDOW, open(402))).toMatchObject({
+            layout: {open: false, fullscreen: false, width: 402},
+            stretchedWidth: null,
+            hint: 'releaseToCollapse',
+            thresholdWidth: 200,
+        });
+    });
+
+    it('gives no collapse hint to a drag out of the strip, but still stretches', () => {
+        expect(resolveDragPreview(150, WINDOW, collapsed)).toMatchObject({hint: null, thresholdWidth: null});
+        expect(resolveDragPreview(251, WINDOW, collapsed)).toMatchObject({stretchedWidth: 287, hint: null, progress: null});
+    });
+
+    it('gives no fullscreen hint to a drag out of fullscreen, but still stretches', () => {
+        expect(resolveDragPreview(1500, WINDOW, fullscreen)).toMatchObject({hint: null, thresholdWidth: null});
+        expect(resolveDragPreview(1200, WINDOW, fullscreen)).toMatchObject({stretchedWidth: 1032, hint: null, progress: null});
+    });
+
+    it('gives a collapse hint to a drag out of fullscreen', () => {
+        expect(resolveDragPreview(150, WINDOW, fullscreen)).toMatchObject({hint: 'releaseToCollapse'});
     });
 });

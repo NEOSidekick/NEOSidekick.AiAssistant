@@ -21,6 +21,13 @@ async function storedLayout(page: Page): Promise<Record<string, unknown>> {
  * content canvas or the assistant frame on the way, which must not swallow the drag.
  */
 async function dragEdgeTo(page: Page, targetWidth: number): Promise<void> {
+    const moveTo = await grabEdge(page);
+    await moveTo(targetWidth);
+    await page.mouse.up();
+}
+
+/** Presses the pointer on the edge; the returned function moves the edge without releasing it. */
+async function grabEdge(page: Page): Promise<(targetWidth: number) => Promise<void>> {
     const box = await handle(page).boundingBox();
     if (box === null) {
         throw new Error('The resize handle is not visible');
@@ -32,9 +39,11 @@ async function dragEdgeTo(page: Page, targetWidth: number): Promise<void> {
 
     await page.mouse.move(startX, y);
     await page.mouse.down();
-    await page.mouse.move(WINDOW_WIDTH - targetWidth - grabOffset, y, { steps: 12 });
-    await page.mouse.up();
+    return (targetWidth) => page.mouse.move(WINDOW_WIDTH - targetWidth - grabOffset, y, { steps: 12 });
 }
+
+const dragLabel = (page: Page) => page.locator('.neosidekick_dragHint__label');
+const dragTarget = (page: Page) => page.locator('.neosidekick_dragHint__target');
 
 test.describe('Chat sidebar resizing', () => {
     test.beforeEach(async ({ page }) => {
@@ -61,8 +70,9 @@ test.describe('Chat sidebar resizing', () => {
         await dragEdgeTo(page, 490);
         expect(await sidebarWidth(page)).toBe(482);
 
+        // 1100 is past half: the edge stretches, then glides back onto half.
         await dragEdgeTo(page, 1100);
-        expect(await sidebarWidth(page)).toBe(WINDOW_WIDTH / 2);
+        await expect.poll(() => sidebarWidth(page)).toBe(WINDOW_WIDTH / 2);
         expect(await storedLayout(page)).toMatchObject({ width: 'half' });
     });
 
@@ -83,6 +93,41 @@ test.describe('Chat sidebar resizing', () => {
         await dragEdgeTo(page, 600);
         await expect(wrapper(page)).not.toHaveClass(/sidebar-fullscreen/);
         expect(await sidebarWidth(page)).toBe(600);
+    });
+
+    test('past half the edge stretches, points to fullscreen and settles back on half', async ({ page }) => {
+        const moveTo = await grabEdge(page);
+
+        await moveTo(1200);
+        // 240 px past half, the edge follows at 30 %.
+        expect(await sidebarWidth(page)).toBe(1032);
+        await expect(dragLabel(page)).toHaveText(/full screen|Vollbild/);
+        await expect(dragTarget(page)).toHaveCSS('left', `${WINDOW_WIDTH * 0.25}px`);
+
+        await moveTo(1500);
+        await expect(wrapper(page)).toHaveClass(/sidebar-fullscreen/);
+        await expect(dragLabel(page)).toHaveText(/Release for full screen|Loslassen für Vollbild/);
+
+        await moveTo(1200);
+        await page.mouse.up();
+        await expect(dragLabel(page)).toHaveCount(0);
+        await expect(wrapper(page)).not.toHaveClass(/sidebar-fullscreen/);
+        await expect.poll(() => sidebarWidth(page)).toBe(WINDOW_WIDTH / 2);
+        expect(await storedLayout(page)).toMatchObject({ width: 'half' });
+    });
+
+    test('below 300 px the edge stretches, points to collapsing and settles back', async ({ page }) => {
+        const moveTo = await grabEdge(page);
+
+        await moveTo(251);
+        expect(await sidebarWidth(page)).toBe(287);
+        await expect(dragLabel(page)).toHaveText(/collapse|Einklappen/);
+        await expect(dragTarget(page)).toHaveCSS('left', `${WINDOW_WIDTH - 200}px`);
+
+        await page.mouse.up();
+        await expect(dragLabel(page)).toHaveCount(0);
+        await expect.poll(() => sidebarWidth(page)).toBe(302);
+        await expect(wrapper(page)).toHaveClass(/sidebar-open/);
     });
 
     test('a double-click resets to the default width', async ({ page }) => {

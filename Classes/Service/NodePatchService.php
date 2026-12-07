@@ -107,6 +107,14 @@ class NodePatchService
     private ?Context $sourceContext = null;
 
     /**
+     * Identifiers of the documents (pages) the batch currently being executed changes, in the
+     * order they were first changed. Callers use them to refresh what shows these documents.
+     *
+     * @var array<string, true>
+     */
+    private array $changedDocumentNodeIds = [];
+
+    /**
      * Apply a batch of patches to the content repository.
      *
      * All patches are executed within a database transaction. If any patch
@@ -166,6 +174,7 @@ class NodePatchService
         // Execute patches within a transaction
         $this->entityManager->beginTransaction();
         $this->refNodes = [];
+        $this->changedDocumentNodeIds = [];
         $results = [];
         // Track current patch index for error reporting in case of unexpected exceptions
         $currentIndex = 0;
@@ -182,7 +191,7 @@ class NodePatchService
             $this->entityManager->flush();
             $this->entityManager->commit();
 
-            return PatchResult::success($results);
+            return PatchResult::success($results, array_keys($this->changedDocumentNodeIds));
         } catch (PatchFailedException $e) {
             $this->rollbackAndDiscardPendingChanges();
 
@@ -199,6 +208,37 @@ class NodePatchService
             );
         } finally {
             $this->refNodes = [];
+            $this->changedDocumentNodeIds = [];
+        }
+    }
+
+    /**
+     * Remember the document the node belongs to: the node itself if it is a document, else its
+     * closest document ancestor.
+     */
+    private function rememberChangedDocumentOf(?NodeInterface $node): void
+    {
+        while ($node !== null) {
+            if ($node->getNodeType()->isOfType('Neos.Neos:Document')) {
+                $this->changedDocumentNodeIds[$node->getIdentifier()] = true;
+                return;
+            }
+            $node = $node->getParent();
+        }
+    }
+
+    /**
+     * Remember the pages below a page that is deleted or moved: their addresses change with it,
+     * or they are gone. Content nodes have no pages below them.
+     */
+    private function rememberDocumentsBelow(NodeInterface $node): void
+    {
+        if (!$node->getNodeType()->isOfType('Neos.Neos:Document')) {
+            return;
+        }
+        foreach ($node->getChildNodes('Neos.Neos:Document') as $childNode) {
+            $this->changedDocumentNodeIds[$childNode->getIdentifier()] = true;
+            $this->rememberDocumentsBelow($childNode);
         }
     }
 
@@ -365,6 +405,7 @@ class NodePatchService
             if ($patch->getRef() !== null) {
                 $this->refNodes[$patch->getRef()] = $newNode;
             }
+            $this->rememberChangedDocumentOf($newNode);
 
             // Collect information about all created nodes (main node + auto-created children)
             $createdNodes = $this->collectCreatedNodes($newNode, 0);
@@ -554,6 +595,7 @@ class NodePatchService
             foreach ($normalizedProperties as $propertyName => $propertyValue) {
                 $node->setProperty($propertyName, $propertyValue);
             }
+            $this->rememberChangedDocumentOf($node);
 
             return $node->getIdentifier();
         } catch (PatchFailedException $e) {
@@ -635,6 +677,11 @@ class NodePatchService
                 }
             }
 
+            // The document the node leaves changes as well as the one it moves to. A moved page
+            // takes the pages below it along.
+            $this->rememberChangedDocumentOf($node);
+            $this->rememberDocumentsBelow($node);
+
             // Execute move based on position
             switch ($patch->getPosition()) {
                 case 'into':
@@ -647,6 +694,7 @@ class NodePatchService
                     $node->moveAfter($targetNode);
                     break;
             }
+            $this->rememberChangedDocumentOf($node);
 
             return $node->getIdentifier();
         } catch (PatchFailedException $e) {
@@ -727,6 +775,10 @@ class NodePatchService
         } catch (\Exception $e) {
             throw new PatchFailedException(sprintf('Failed to create the variant of "%s": %s', $nodeId, $e->getMessage()), $index, 'createVariant', $nodeId, $e);
         }
+        $this->rememberChangedDocumentOf($variantNode);
+        foreach ($createdParentVariants as $createdParentVariant) {
+            $this->changedDocumentNodeIds[$createdParentVariant] = true;
+        }
 
         return [
             'index' => $index,
@@ -786,6 +838,8 @@ class NodePatchService
             }
 
             $nodeId = $node->getIdentifier();
+            $this->rememberChangedDocumentOf($node);
+            $this->rememberDocumentsBelow($node);
             $node->remove();
 
             return $nodeId;

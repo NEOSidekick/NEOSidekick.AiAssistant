@@ -34,32 +34,46 @@ final class PatchResult implements JsonSerializable
     private bool $rollbackPerformed;
 
     /**
+     * Identifiers of the documents (pages) the batch changed: for each changed node the node
+     * itself if it is a document, else its closest document ancestor. A moved node names the
+     * document it left and the one it moved to. A deleted or moved document also names every
+     * document below it, and createVariant names the parent variants it had to create.
+     *
+     * @var array<int, string>
+     */
+    private array $documentNodeIds;
+
+    /**
      * @param bool $success
      * @param array<int, array<string, mixed>> $results
      * @param PatchError|null $error
      * @param bool $rollbackPerformed
+     * @param array<int, string> $documentNodeIds
      */
     private function __construct(
         bool $success,
         array $results,
         ?PatchError $error,
-        bool $rollbackPerformed
+        bool $rollbackPerformed,
+        array $documentNodeIds = []
     ) {
         $this->success = $success;
         $this->results = $results;
         $this->error = $error;
         $this->rollbackPerformed = $rollbackPerformed;
+        $this->documentNodeIds = $documentNodeIds;
     }
 
     /**
      * Create a success result.
      *
      * @param array<int, array<string, mixed>> $results
+     * @param array<int, string> $documentNodeIds Identifiers of the documents the batch changed
      * @return self
      */
-    public static function success(array $results): self
+    public static function success(array $results, array $documentNodeIds = []): self
     {
-        return new self(true, $results, null, false);
+        return new self(true, $results, null, false, array_values(array_unique($documentNodeIds)));
     }
 
     /**
@@ -98,6 +112,14 @@ final class PatchResult implements JsonSerializable
     }
 
     /**
+     * @return array<int, string>
+     */
+    public function getDocumentNodeIds(): array
+    {
+        return $this->documentNodeIds;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function jsonSerialize(): array
@@ -108,6 +130,7 @@ final class PatchResult implements JsonSerializable
 
         if ($this->success) {
             $data['results'] = $this->results;
+            $data['documentNodeIds'] = $this->documentNodeIds;
         } else {
             $data['error'] = $this->error;
             $data['rollbackPerformed'] = $this->rollbackPerformed;

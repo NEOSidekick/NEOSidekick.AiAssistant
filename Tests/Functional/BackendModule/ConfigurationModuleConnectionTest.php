@@ -105,6 +105,12 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
         self::assertStringContainsString('<iframe', $output, 'the settings iframe is still there');
     }
 
+    /** @test */
+    public function theSettingsIframeAllowsCopyingConnectionDetails(): void
+    {
+        self::assertMatchesRegularExpression('/<iframe\b[^>]*\ballow="clipboard-write"/', $this->renderConfigurationModule(true));
+    }
+
     /**
      * A working connection is not worth a sentence - and with several accepted hosts, naming one
      * of them would be a wrong identity claim.

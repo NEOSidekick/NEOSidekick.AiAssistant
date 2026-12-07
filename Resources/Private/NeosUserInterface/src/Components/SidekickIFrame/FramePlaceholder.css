@@ -158,14 +158,6 @@
   background: #2c2c2c;
 }
 
-.nsk-boot__bone--action {
-  flex: 0 0 96px;
-  height: 28px;
-  margin-left: auto;
-  border-radius: 8px;
-  background: #2c2c2c;
-}
-
 .nsk-boot__bone--line {
   width: 100%;
   height: 14px;
@@ -265,10 +257,6 @@
 
   .nsk-boot__bone--icon {
     margin: 0 5px;
-  }
-
-  .nsk-boot__bone--action {
-    flex-basis: 88px;
   }
 }
 

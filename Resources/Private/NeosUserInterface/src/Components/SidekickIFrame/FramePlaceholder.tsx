@@ -41,7 +41,6 @@ export default function FramePlaceholder({state, labels, onRetry}: FramePlacehol
             <div className="nsk-boot__header" aria-hidden="true">
                 {bone('icon', 0)}
                 <span className="nsk-boot__brand">NEOSidekick</span>
-                {bone('action', 1)}
             </div>
             <div className="nsk-boot__panes">
                 <div className="nsk-boot__aside" aria-hidden="true"/>

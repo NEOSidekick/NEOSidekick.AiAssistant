@@ -1,8 +1,16 @@
 import React from "react";
 import {Headline, IconButton} from "@neos-project/react-ui-components";
-import {GlobalRegistry} from "@neos-project/neos-ts-interfaces";
+import {GlobalRegistry, I18nRegistry} from "@neos-project/neos-ts-interfaces";
 import SidekickIFrame from "./Components/SidekickIFrame/SidekickIFrame";
+import SidebarResizeHandle, {SidebarResizeHandleLabels} from "./Components/SidebarResizeHandle/SidebarResizeHandle";
 import {SidekickFrontendConfiguration} from "./interfaces";
+import {loadSidebarLayout, saveSidebarLayout, SidebarLayout, sidebarWidthCss} from "./Service/sidebarLayout";
+
+/**
+ * Set on the body, so the dialogs Neos renders outside the app wrapper make room for the
+ * sidebar too. The stylesheet falls back to its defaults while it is unset.
+ */
+const CHOSEN_WIDTH_PROPERTY = '--neosidekick-sidebar-chosen-width';
 
 export default (globalRegistry: GlobalRegistry, configuration: SidekickFrontendConfiguration) => {
     const containerRegistry = globalRegistry.get('containers');
@@ -13,44 +21,71 @@ export default (globalRegistry: GlobalRegistry, configuration: SidekickFrontendC
         return;
     }
 
+    const i18nRegistry = globalRegistry.get('i18n') as I18nRegistry;
+
+    const translate = (id: string, fallback: string): string => i18nRegistry.translate(`NEOSidekick.AiAssistant:Main:chatSidebar.${id}`, fallback);
+
     const WrappedApp = (props: Record<string, unknown>) => {
-        // @ts-ignore
-        const state = localStorage.getItem('NEOSidekick') ? JSON.parse(localStorage.getItem('NEOSidekick')) : { open: true, fullscreen: false };
-        const [isOpen, setOpen] = React.useState(state?.open);
-        const setOpenAndPersistState = (open: boolean) => {
-            setOpen(open);
-            state.open = open;
-            localStorage.setItem('NEOSidekick', JSON.stringify(state));
-        }
+        // Translated on render: the translations are not loaded yet when the manifest runs.
+        const resizeLabels: SidebarResizeHandleLabels = {
+            handle: translate('resizeHandle', 'Resize the assistant panel'),
+            handleHint: translate('resizeHandleHint', 'Drag to resize, double-click to reset'),
+            hints: {
+                keepDraggingForFullscreen: translate('dragHint.keepDraggingForFullscreen', 'Keep dragging for full screen'),
+                releaseForFullscreen: translate('dragHint.releaseForFullscreen', 'Release for full screen'),
+                keepDraggingToCollapse: translate('dragHint.keepDraggingToCollapse', 'Keep dragging to collapse'),
+                releaseToCollapse: translate('dragHint.releaseToCollapse', 'Release to collapse'),
+            },
+            fullscreenTarget: translate('dragTarget.fullscreen', 'Full screen'),
+            collapseTarget: translate('dragTarget.collapse', 'Collapse'),
+        };
+        const [layout, setLayout] = React.useState<SidebarLayout>(() => loadSidebarLayout(localStorage));
+        const [stretchedWidth, setStretchedWidth] = React.useState<number | null>(null);
+        const {open: isOpen, fullscreen: isFullscreen} = layout;
 
-        const [isFullscreen, setFullscreen] = React.useState(state?.fullscreen);
-        const setFullscreenAndPersistState = (fullscreen: boolean) => {
-            setFullscreen(fullscreen);
-            state.fullscreen = fullscreen;
-            localStorage.setItem('NEOSidekick', JSON.stringify(state));
-        }
+        const changeLayout = (nextLayout: SidebarLayout, persist = true, nextStretchedWidth: number | null = null) => {
+            setLayout(nextLayout);
+            setStretchedWidth(nextStretchedWidth);
+            if (persist) {
+                saveSidebarLayout(localStorage, nextLayout);
+            }
+        };
 
-        const fullscreenButton = (isOpen: boolean, isFullscreen: boolean, onClick: Function) => {
+        React.useLayoutEffect(() => {
+            // A stretched edge shows its own width, past the clamp of a chosen width.
+            const width = stretchedWidth === null ? sidebarWidthCss(layout.width) : `${stretchedWidth}px`;
+            if (width === null) {
+                document.body.style.removeProperty(CHOSEN_WIDTH_PROPERTY);
+            } else {
+                document.body.style.setProperty(CHOSEN_WIDTH_PROPERTY, width);
+            }
+        }, [layout.width, stretchedWidth]);
+
+        // A drag changes the layout on every pointer move: the Neos UI must not render again each time.
+        const app = React.useMemo(() => <App {...props} />, [props]);
+
+        const fullscreenButton = () => {
             if (isOpen) {
-                return <IconButton icon={isFullscreen ? "compress" : "expand"} onClick={onClick} />
+                return <IconButton icon={isFullscreen ? "compress" : "expand"} onClick={() => changeLayout({...layout, fullscreen: !isFullscreen})} />
             }
             return '';
         }
-        const toggleButton = (isOpen: boolean, isFullscreen: boolean, onClick: Function) => {
+        const toggleButton = () => {
             if (!isFullscreen) {
-                return <IconButton icon={isOpen ? "chevron-circle-right" : "chevron-circle-left"} onClick={onClick} />
+                return <IconButton icon={isOpen ? "chevron-circle-right" : "chevron-circle-left"} onClick={() => changeLayout({...layout, open: !isOpen})} />
             }
             return '';
         }
 
         return <div className={`neosidekick_appWrapper ${isOpen ? "neosidekick_appWrapper--sidebar-open" : ""}  ${isFullscreen ? "neosidekick_appWrapper--sidebar-fullscreen" : ""}`}>
-            <App {...props} />
+            {app}
             <div className="neosidekick_sideBar">
+                <SidebarResizeHandle layout={layout} onLayoutChange={changeLayout} labels={resizeLabels}/>
                 <div className="neosidekick_sideBar__title">
                     <Headline className={`neosidekick_sideBar__title-headline ${isOpen ? "neosidekick_sideBar__title-headline--open" : ""}`}>NEOSidekick</Headline>
                     <div>
-                        {fullscreenButton(isOpen, isFullscreen, () => setFullscreenAndPersistState(!isFullscreen))}
-                        {toggleButton(isOpen, isFullscreen, () => setOpenAndPersistState(!isOpen))}
+                        {fullscreenButton()}
+                        {toggleButton()}
                     </div>
                 </div>
                 <SidekickIFrame className={`neosidekick_sideBar__frame ${isOpen ? "neosidekick_sideBar__frame--open" : ""}`}/>

@@ -30,29 +30,41 @@ export default (globalRegistry: GlobalRegistry, configuration: SidekickFrontendC
             localStorage.setItem('NEOSidekick', JSON.stringify(state));
         }
 
-        const fullscreenButton = (isOpen: boolean, isFullscreen: boolean, onClick: Function) => {
+        const fullscreenButton = (isOpen: boolean, isFullscreen: boolean, onClick: Function, className?: string) => {
             if (isOpen) {
-                return <IconButton icon={isFullscreen ? "compress" : "expand"} onClick={onClick} />
+                return <IconButton className={className} icon={isFullscreen ? "compress" : "expand"} onClick={onClick} />
             }
             return '';
         }
-        const toggleButton = (isOpen: boolean, isFullscreen: boolean, onClick: Function) => {
-            if (!isFullscreen) {
-                return <IconButton icon={isOpen ? "chevron-circle-right" : "chevron-circle-left"} onClick={onClick} />
+        // Shown in fullscreen too: collapsing from there goes straight to the strip.
+        const toggleButton = (isOpen: boolean, onClick: Function, className?: string) =>
+            <IconButton className={className} icon={isOpen ? "chevron-circle-right" : "chevron-circle-left"} onClick={onClick} />;
+        // Collapsing leaves fullscreen: a fullscreen strip would cover the window.
+        const toggleOpen = () => {
+            if (isOpen && isFullscreen) {
+                setFullscreenAndPersistState(false);
             }
-            return '';
-        }
+            setOpenAndPersistState(!isOpen);
+        };
 
         return <div className={`neosidekick_appWrapper ${isOpen ? "neosidekick_appWrapper--sidebar-open" : ""}  ${isFullscreen ? "neosidekick_appWrapper--sidebar-fullscreen" : ""}`}>
             <App {...props} />
             <div className="neosidekick_sideBar">
-                <div className="neosidekick_sideBar__title">
-                    <Headline className={`neosidekick_sideBar__title-headline ${isOpen ? "neosidekick_sideBar__title-headline--open" : ""}`}>NEOSidekick</Headline>
-                    <div>
-                        {fullscreenButton(isOpen, isFullscreen, () => setFullscreenAndPersistState(!isFullscreen))}
-                        {toggleButton(isOpen, isFullscreen, () => setOpenAndPersistState(!isOpen))}
+                {isOpen ? (
+                    // The assistant draws the header row inside the frame; only what changes the frame is ours.
+                    // It is laid over the row's right end, where the assistant keeps 64 px free for it.
+                    <div className="neosidekick_sideBar__frameButtons">
+                        {fullscreenButton(isOpen, isFullscreen, () => setFullscreenAndPersistState(!isFullscreen), 'neosidekick_sideBar__frameButton')}
+                        {toggleButton(isOpen, toggleOpen, 'neosidekick_sideBar__frameButton')}
                     </div>
-                </div>
+                ) : (
+                    <div className="neosidekick_sideBar__title">
+                        <Headline className="neosidekick_sideBar__title-headline">NEOSidekick</Headline>
+                        <div>
+                            {toggleButton(isOpen, toggleOpen)}
+                        </div>
+                    </div>
+                )}
                 <SidekickIFrame className={`neosidekick_sideBar__frame ${isOpen ? "neosidekick_sideBar__frame--open" : ""}`}/>
             </div>
         </div>

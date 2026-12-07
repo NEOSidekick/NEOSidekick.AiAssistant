@@ -50,6 +50,12 @@
             <trans-unit id="assistantFrame.retry" xml:space="preserve">
                 <source>Try again</source>
             </trans-unit>
+            <trans-unit id="chatSidebar.resizeHandle" xml:space="preserve">
+                <source>Resize the assistant panel</source>
+            </trans-unit>
+            <trans-unit id="chatSidebar.resizeHandleHint" xml:space="preserve">
+                <source>Drag to resize, double-click to reset</source>
+            </trans-unit>
         </body>
     </file>
 </xliff>

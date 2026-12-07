@@ -66,6 +66,14 @@
                 <source>Try again</source>
                 <target xml:lang="de" state="translated">Erneut versuchen</target>
             </trans-unit>
+            <trans-unit id="chatSidebar.resizeHandle" xml:space="preserve">
+                <source>Resize the assistant panel</source>
+                <target xml:lang="de" state="translated">Breite des Assistenten ändern</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.resizeHandleHint" xml:space="preserve">
+                <source>Drag to resize, double-click to reset</source>
+                <target xml:lang="de" state="translated">Ziehen ändert die Breite, Doppelklick setzt sie zurück</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

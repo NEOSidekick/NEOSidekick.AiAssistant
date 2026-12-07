@@ -46,6 +46,14 @@
                 <source>Try again</source>
                 <target xml:lang="fr" state="translated">Réessayer</target>
             </trans-unit>
+            <trans-unit id="chatSidebar.resizeHandle" xml:space="preserve">
+                <source>Resize the assistant panel</source>
+                <target xml:lang="fr" state="translated">Redimensionner le panneau de l’assistant</target>
+            </trans-unit>
+            <trans-unit id="chatSidebar.resizeHandleHint" xml:space="preserve">
+                <source>Drag to resize, double-click to reset</source>
+                <target xml:lang="fr" state="translated">Faites glisser pour redimensionner, double-cliquez pour réinitialiser</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

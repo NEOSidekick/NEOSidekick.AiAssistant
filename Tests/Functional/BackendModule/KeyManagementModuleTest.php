@@ -492,6 +492,7 @@ class KeyManagementModuleTest extends FunctionalTestCase
             'logger' => $this->createMock(LoggerInterface::class),
             'apiKey' => 'test-api-key',
             'externalApiDomain' => 'https://api.neosidekick.test',
+            'connectionVerdictCache' => $this->createConnectionVerdictCache(),
         ] as $propertyName => $value) {
             $property = new ReflectionProperty(AgentSigningKeyPushService::class, $propertyName);
             $property->setAccessible(true);

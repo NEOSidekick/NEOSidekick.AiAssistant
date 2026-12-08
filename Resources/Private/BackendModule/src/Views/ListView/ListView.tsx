@@ -128,12 +128,7 @@ export default class ListView extends PureComponent<ListViewProps, ListViewState
                 }
                 accumulator.push(newImage);
                 return accumulator;
-            }, []).sort((a: ListItemImage, b: ListItemImage) => {
-                // todo this does not necessarily resemble the original order on the page, because nested elements could come first but have a longer node context path
-                const aWeighted = a.nodeContextPath.length * 1000 + a.nodeOrderIndex;
-                const bWeighted = b.nodeContextPath.length * 1000 + b.nodeOrderIndex;
-                return aWeighted - bWeighted;
-            })
+            }, [])
         };
     }
 

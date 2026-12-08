@@ -886,6 +886,7 @@ POST /neosidekick/api/apply-patches
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `dimensions` | object | No | `{}` | Content dimensions |
+| `sourceDimensions` | object | No | `{}` | Content dimensions `createVariant` patches create their variants from |
 | `patches` | array | **Yes** | - | Array of patch operations, executed in order |
 | `workspace` | string | No | - | **Ignored.** The patches are always applied to the personal workspace of the authenticated user (see [Workspace Limitations](#workspace-limitations)); the field is accepted for backwards compatibility and has no effect |
 | `dryRun` | bool | No | `false` | Validate all patches and stop before executing anything (see [Dry-Run Mode](#dry-run-mode)) |
@@ -929,6 +930,35 @@ Every field named `positionRelativeToNodeId`, `nodeId` or `targetNodeId` accepts
 | `operation` | string | **Yes** | - | Must be `deleteNode` |
 | `nodeId` | string | **Yes** | - | UUID or reference of node to delete |
 
+#### createVariant
+
+Creates an existing page in the request's `dimensions`, from the request's `sourceDimensions` - what the Neos dimension switcher offers as "Create empty" and "Create and copy".
+
+| Field | Type | Required | Default | Description |
+|-------|------|----------|---------|-------------|
+| `operation` | string | **Yes** | - | Must be `createVariant` |
+| `nodeId` | string | **Yes** | - | UUID of the page (document node) |
+| `copyContent` | boolean | **Yes** | - | `true` copies the page with all its content, `false` creates it empty (auto-created child nodes such as `main` are created either way) |
+
+The request body carries the source next to `dimensions`:
+
+```json
+{
+  "dimensions": {"language": ["fr"]},
+  "sourceDimensions": {"language": ["de"]},
+  "patches": [
+    {"operation": "createVariant", "nodeId": "uuid-of-the-page", "copyContent": true}
+  ]
+}
+```
+
+- Parent pages that do not exist in the target dimensions are created the same way; their ids are returned as `createdParentVariants`.
+- A page that is only shown through a dimension fallback gets its own variant, created from the dimension it is shown from: `sourceDimensions` must name that dimension. With `copyContent: true` the content it shows from there gets its own variants too; with `false` that content stays shown through the fallback. A page that already has its own variant is refused.
+- The variant keeps the node aggregate id, so it stays linked to the other language variants.
+- The editor needs the edit right on every node in the dimension it is created from and on the new variant (which takes over the subtree tags of its parent in the target dimensions, or of the fallback it replaces). Otherwise the patch is refused before anything is written.
+- `createVariant` cannot be combined with other operations in one request: the new nodes do not exist while the request is validated. Create the variant first, then change it in a following request.
+- Several `createVariant` patches in one request are all checked before the first one is written, so a refused one writes nothing. Each page may be named once, and not after a patch that creates it as a parent page; a parent page that an earlier patch created is not created again.
+
 ### Content Dimensions and Fallbacks
 
 Patches are applied in the dimension space point given by the first value of each of the request's `dimensions`, e.g. `{"language":["de_CH","de"]}` writes in `de_CH`.
@@ -937,8 +967,8 @@ A node that the requested dimension only shows through a dimension fallback belo
 
 | Patch | Refused when | What to do instead |
 |-------|--------------|--------------------|
-| `updateNode` with properties other than `_hidden` | The node is only shown through a dimension fallback (it has no variant in the requested dimension): its properties are stored in the dimension it is shown from | Create the variant in the Neos UI first |
-| `moveNode` of a node whose NodeType moves with `gatherAll` (pages) | The node is only shown through a dimension fallback: the move would take it along in the dimension it is shown from | Create the variant in the Neos UI first |
+| `updateNode` with properties other than `_hidden` | The node is only shown through a dimension fallback (it has no variant in the requested dimension): its properties are stored in the dimension it is shown from | Give the page its own variant with `createVariant` (`copyContent: true` for its content), or create the variant in the Neos UI |
+| `moveNode` of a node whose NodeType moves with `gatherAll` (pages) | The node is only shown through a dimension fallback: the move would take it along in the dimension it is shown from | Give the page its own variant with `createVariant`, or create the variant in the Neos UI |
 
 One error names every refused node of the request with its reason, so the request can be resent without them. The error carries the index, operation and node id of the first refused patch.
 

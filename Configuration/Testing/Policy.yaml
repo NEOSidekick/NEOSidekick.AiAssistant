@@ -1,0 +1,7 @@
+# Nobody may edit nodes tagged `locked`: the createVariant authorization tests lock a page in one
+# language only.
+privilegeTargets:
+  'Neos\Neos\Security\Authorization\Privilege\EditNodePrivilege':
+    'NEOSidekick.AiAssistant.Testing:EditLockedNodes':
+      label: 'Edit nodes tagged "locked"'
+      matcher: 'locked'

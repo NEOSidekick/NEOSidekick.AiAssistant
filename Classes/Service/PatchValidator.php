@@ -24,6 +24,7 @@ use Neos\ContentRepositoryRegistry\ContentRepositoryRegistry;
 use Neos\Flow\Annotations as Flow;
 use NEOSidekick\AiAssistant\Dto\Patch\AbstractPatch;
 use NEOSidekick\AiAssistant\Dto\Patch\CreateNodePatch;
+use NEOSidekick\AiAssistant\Dto\Patch\CreateVariantPatch;
 use NEOSidekick\AiAssistant\Dto\Patch\DeleteNodePatch;
 use NEOSidekick\AiAssistant\Dto\Patch\MoveNodePatch;
 use NEOSidekick\AiAssistant\Dto\Patch\RefAnchor;
@@ -136,6 +137,7 @@ class PatchValidator
         $this->pendingNodeCoverage = [];
         $this->deletedStoredNodeIds = [];
         try {
+            $this->refuseCreateVariantMixedWithOtherOperations($patches);
             $this->refuseChangesAffectingOtherDimensions($patches, $subgraph);
             foreach ($patches as $patchIndex => $patch) {
                 $this->validatePatch($patch, $patchIndex, $subgraph);
@@ -147,6 +149,51 @@ class PatchValidator
             $this->movedNodeNames = [];
             $this->pendingNodeCoverage = [];
             $this->deletedStoredNodeIds = [];
+        }
+    }
+
+    /**
+     * A new variant's nodes do not exist while the batch is validated, so patches changing them
+     * cannot be checked in the same batch. A variant is created once per batch.
+     *
+     * @param array<int, AbstractPatch> $patches
+     * @throws PatchFailedException
+     */
+    private function refuseCreateVariantMixedWithOtherOperations(array $patches): void
+    {
+        $createVariantIndex = null;
+        $otherIndex = null;
+        $createVariantIndexByNodeId = [];
+        foreach ($patches as $patchIndex => $patch) {
+            if ($patch instanceof CreateVariantPatch) {
+                $createVariantIndex ??= $patchIndex;
+                if (isset($createVariantIndexByNodeId[$patch->getNodeId()])) {
+                    throw new PatchFailedException(
+                        sprintf(
+                            'Patch %d creates the variant of node "%s" again, patch %d already does. Send it once.',
+                            $patchIndex,
+                            $patch->getNodeId(),
+                            $createVariantIndexByNodeId[$patch->getNodeId()]
+                        ),
+                        $patchIndex,
+                        'createVariant',
+                        $patch->getNodeId()
+                    );
+                }
+                $createVariantIndexByNodeId[$patch->getNodeId()] = $patchIndex;
+            } else {
+                $otherIndex ??= $patchIndex;
+            }
+        }
+
+        if ($createVariantIndex !== null && $otherIndex !== null) {
+            throw new PatchFailedException(
+                'createVariant cannot be combined with other operations in one batch. Create the variants first, '
+                . 'then read the new variant and change it in a following batch.',
+                $createVariantIndex,
+                'createVariant',
+                $patches[$createVariantIndex]->getNodeId()
+            );
         }
     }
 

@@ -23,10 +23,12 @@ use Neos\ContentRepository\Core\Feature\NodeReferencing\Command\SetNodeReference
 use Neos\ContentRepository\Core\Feature\NodeReferencing\Dto\NodeReferencesForName;
 use Neos\ContentRepository\Core\Feature\NodeReferencing\Dto\NodeReferencesToWrite;
 use Neos\ContentRepository\Core\Feature\NodeRemoval\Command\RemoveNodeAggregate;
+use Neos\ContentRepository\Core\Feature\NodeVariation\Command\CreateNodeVariant;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindSucceedingSiblingNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
+use Neos\ContentRepository\Core\Projection\ContentGraph\VisibilityConstraints;
 use Neos\ContentRepository\Core\SharedModel\ContentRepository\ContentRepositoryId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAddress;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
@@ -36,12 +38,16 @@ use Neos\ContentRepository\Core\SharedModel\Node\ReferenceName;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\ContentRepositoryRegistry\ContentRepositoryRegistry;
 use Neos\Flow\Annotations as Flow;
+use Neos\Flow\Security\Context as SecurityContext;
 use Neos\Media\Domain\Model\Asset;
 use Neos\Media\Domain\Model\Image;
+use Neos\Neos\Domain\Service\NodeTypeNameFactory;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
+use Neos\Neos\Security\Authorization\ContentRepositoryAuthorizationService;
 use NEOSidekick\AiAssistant\Dto\Patch\AbstractPatch;
 use NEOSidekick\AiAssistant\Dto\Patch\CreatedNodeInfo;
 use NEOSidekick\AiAssistant\Dto\Patch\CreateNodePatch;
+use NEOSidekick\AiAssistant\Dto\Patch\CreateVariantPatch;
 use NEOSidekick\AiAssistant\Dto\Patch\DeleteNodePatch;
 use NEOSidekick\AiAssistant\Dto\Patch\MoveNodePatch;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchError;
@@ -97,6 +103,18 @@ class NodePatchService
     protected $contentRepositoryRegistry;
 
     /**
+     * @Flow\Inject
+     * @var ContentRepositoryAuthorizationService
+     */
+    protected $contentRepositoryAuthorizationService;
+
+    /**
+     * @Flow\Inject
+     * @var SecurityContext
+     */
+    protected $securityContext;
+
+    /**
      * Nodes created by the batch currently being executed, keyed by the `ref` their createNode patch
      * declared. Anchors (`positionRelativeToNodeId`, `nodeId`, `targetNodeId`) of the form `$<ref>` and
      * `$<ref>/<childName>` are resolved through this map before the subgraph is asked.
@@ -104,6 +122,11 @@ class NodePatchService
      * @var array<string, NodeAggregateId>
      */
     private array $refNodeAggregateIds = [];
+
+    /**
+     * The subgraph createVariant patches of the current batch create their variants from.
+     */
+    private ?ContentSubgraphInterface $sourceSubgraph = null;
 
     /**
      * Apply a batch of patches to the content repository.
@@ -115,9 +138,10 @@ class NodePatchService
      * @param string $workspace The workspace name to apply patches in
      * @param array<string, array<int, string>> $dimensions Content dimensions
      * @param bool $dryRun If true, validate only without applying any changes
+     * @param array<string, array<int, string>> $sourceDimensions Content dimensions createVariant patches create their variants from
      * @return PatchResult
      */
-    public function applyPatches(array $patchesData, string $workspace, array $dimensions, bool $dryRun = false): PatchResult
+    public function applyPatches(array $patchesData, string $workspace, array $dimensions, bool $dryRun = false, array $sourceDimensions = []): PatchResult
     {
         // Parse patches from raw data
         $patches = [];
@@ -142,6 +166,10 @@ class NodePatchService
                 WorkspaceName::fromString($workspace),
                 $this->dimensionSpacePointFromLegacyDimensions($dimensions)
             );
+            $this->sourceSubgraph = $sourceDimensions === [] ? null : $contentRepository->getContentSubgraph(
+                WorkspaceName::fromString($workspace),
+                $this->dimensionSpacePointFromLegacyDimensions($sourceDimensions)
+            );
         } catch (\Exception $e) {
             return PatchResult::failure(
                 $dryRun,
@@ -153,6 +181,30 @@ class NodePatchService
         // Pre-validate the whole batch before executing any of its patches
         try {
             $this->patchValidator->validatePatches($patches, $subgraph);
+            // Executing a createVariant patch plans it again: an earlier one may have created a shared parent by then
+            $parentVariantCreatedByPatch = [];
+            foreach ($patches as $index => $patch) {
+                if (!$patch instanceof CreateVariantPatch) {
+                    continue;
+                }
+                if (isset($parentVariantCreatedByPatch[$patch->getNodeId()])) {
+                    throw new PatchFailedException(
+                        sprintf(
+                            'Patch %d creates the variant of node "%s" as a parent page already. Send patch %d before patch %d, or drop it.',
+                            $parentVariantCreatedByPatch[$patch->getNodeId()],
+                            $patch->getNodeId(),
+                            $index,
+                            $parentVariantCreatedByPatch[$patch->getNodeId()]
+                        ),
+                        $index,
+                        'createVariant',
+                        $patch->getNodeId()
+                    );
+                }
+                foreach ($this->planCreateVariant($patch, $index, $contentRepository, $subgraph)['createdParentVariants'] as $parentNodeId) {
+                    $parentVariantCreatedByPatch[$parentNodeId] ??= $index;
+                }
+            }
         } catch (PatchFailedException $e) {
             return PatchResult::failure(
                 $dryRun,
@@ -294,6 +346,8 @@ class NodePatchService
                 'operation' => $patch->getOperation(),
                 'nodeId' => $nodeId,
             ];
+        } elseif ($patch instanceof CreateVariantPatch) {
+            return $this->executeCreateVariant($patch, $index, $contentRepository, $subgraph);
         }
 
         throw new PatchFailedException(
@@ -735,6 +789,209 @@ class NodePatchService
                 $e
             );
         }
+    }
+
+    /**
+     * Execute a createVariant patch: create the page in the requested dimensions from the source
+     * dimensions, like "Create empty" / "Create and copy" of the Neos dimension switcher.
+     *
+     * @return array{index: int, operation: string, nodeId: string, createdParentVariants?: array<int, string>}
+     * @throws PatchFailedException
+     */
+    private function executeCreateVariant(CreateVariantPatch $patch, int $index, ContentRepository $contentRepository, ContentSubgraphInterface $subgraph): array
+    {
+        $plan = $this->planCreateVariant($patch, $index, $contentRepository, $subgraph);
+        $targetOrigin = OriginDimensionSpacePoint::fromDimensionSpacePoint($subgraph->getDimensionSpacePoint());
+
+        try {
+            foreach ($plan['nodesToVary'] as $nodeToVary) {
+                $contentRepository->handle(CreateNodeVariant::create(
+                    $subgraph->getWorkspaceName(),
+                    $nodeToVary->aggregateId,
+                    $nodeToVary->originDimensionSpacePoint,
+                    $targetOrigin
+                ));
+            }
+        } catch (\Exception $e) {
+            throw new PatchFailedException(
+                sprintf('Failed to create the variant of "%s": %s', $patch->getNodeId(), $e->getMessage()),
+                $index,
+                'createVariant',
+                $patch->getNodeId(),
+                $e
+            );
+        }
+
+        return [
+            'index' => $index,
+            'operation' => $patch->getOperation(),
+            'nodeId' => $patch->getNodeId(),
+            ...($plan['createdParentVariants'] === [] ? [] : ['createdParentVariants' => $plan['createdParentVariants']]),
+        ];
+    }
+
+    /**
+     * The nodes a createVariant patch varies into the requested dimensions, in command order. Refuses,
+     * before anything is written, what the editor could not do in the Neos UI.
+     *
+     * A page missing in the requested dimensions is varied like the dimension switcher does it
+     * (Neos\Neos\Controller\Service\NodesController::adoptNodeAndParents()): together with every parent
+     * page missing there, each with its content if `copyContent` is set. A page shown through a dimension
+     * fallback is varied from the dimension it is shown from, like the Neos UI does when a property is
+     * changed; `copyContent` varies the content it shows from there as well.
+     *
+     * @return array{nodesToVary: array<int, Node>, createdParentVariants: array<int, string>}
+     * @throws PatchFailedException
+     */
+    private function planCreateVariant(CreateVariantPatch $patch, int $index, ContentRepository $contentRepository, ContentSubgraphInterface $subgraph): array
+    {
+        try {
+            return $this->planVariantsOf($patch, $index, $contentRepository, $subgraph);
+        } catch (PatchFailedException $e) {
+            throw $e;
+        } catch (\Exception $e) {
+            throw new PatchFailedException(
+                sprintf('Failed to check the variant of "%s": %s', $patch->getNodeId(), $e->getMessage()),
+                $index,
+                'createVariant',
+                $patch->getNodeId(),
+                $e
+            );
+        }
+    }
+
+    /**
+     * @return array{nodesToVary: array<int, Node>, createdParentVariants: array<int, string>}
+     * @throws PatchFailedException
+     */
+    private function planVariantsOf(CreateVariantPatch $patch, int $index, ContentRepository $contentRepository, ContentSubgraphInterface $subgraph): array
+    {
+        $nodeId = $patch->getNodeId();
+        $fail = static fn(string $message): PatchFailedException => new PatchFailedException($message, $index, 'createVariant', $nodeId);
+
+        $sourceSubgraph = $this->sourceSubgraph;
+        if ($sourceSubgraph === null) {
+            throw $fail('createVariant needs "sourceDimensions": the dimensions the page is created from.');
+        }
+        try {
+            $nodeAggregateId = NodeAggregateId::fromString($nodeId);
+        } catch (\InvalidArgumentException $e) {
+            throw $fail(sprintf('Node identifier "%s" is not a valid node aggregate id', $nodeId));
+        }
+
+        $sourceNode = $sourceSubgraph->findNodeById($nodeAggregateId);
+        if ($sourceNode === null) {
+            throw $fail(sprintf(
+                'Node "%s" does not exist in the source dimensions (%s). Pass "sourceDimensions" naming dimensions in which the page exists.',
+                $nodeId,
+                $sourceSubgraph->getDimensionSpacePoint()->toJson()
+            ));
+        }
+        if ($contentRepository->getNodeTypeManager()->getNodeType($sourceNode->nodeTypeName)?->isOfType(NodeTypeNameFactory::NAME_DOCUMENT) !== true) {
+            throw $fail(sprintf('Node "%s" is not a page. createVariant creates pages (document nodes) in another dimension.', $nodeId));
+        }
+
+        $targetDimensionSpacePoint = $subgraph->getDimensionSpacePoint();
+        $nodesToVary = [];
+        $createdParentVariants = [];
+        $targetNode = $subgraph->findNodeById($nodeAggregateId);
+        if ($targetNode !== null) {
+            if ($targetNode->originDimensionSpacePoint->toDimensionSpacePoint()->equals($targetDimensionSpacePoint)) {
+                throw $fail(sprintf('Node "%s" already has its own variant in the requested dimensions. Change it with updateNode.', $nodeId));
+            }
+            if (!$targetNode->originDimensionSpacePoint->equals($sourceNode->originDimensionSpacePoint)) {
+                throw $fail(sprintf(
+                    'Node "%s" is shown in the requested dimensions through a dimension fallback from %s, and its variant is created from there. Pass these as "sourceDimensions".',
+                    $nodeId,
+                    $targetNode->originDimensionSpacePoint->toJson()
+                ));
+            }
+            $nodesToVary[] = $targetNode;
+            if ($patch->shouldCopyContent()) {
+                foreach ($this->findContentToVary($targetNode->aggregateId, $subgraph) as $contentNode) {
+                    if (!$contentNode->originDimensionSpacePoint->toDimensionSpacePoint()->equals($targetDimensionSpacePoint)) {
+                        $nodesToVary[] = $contentNode;
+                    }
+                }
+            }
+            // A variant replaces the fallback in the requested dimensions and keeps the subtree tags it had there
+            $tagSources = $nodesToVary;
+        } else {
+            $missingNodeIds = [];
+            $closestExistingAncestor = null;
+            $currentNodeId = $nodeAggregateId;
+            while ($currentNodeId !== null && ($closestExistingAncestor = $subgraph->findNodeById($currentNodeId)) === null) {
+                $missingNodeIds[] = $currentNodeId;
+                $currentNodeId = $sourceSubgraph->findParentNode($currentNodeId)?->aggregateId;
+            }
+            foreach (array_reverse($missingNodeIds) as $missingNodeId) {
+                $missingNode = $sourceSubgraph->findNodeById($missingNodeId);
+                if ($missingNode === null) {
+                    throw $fail(sprintf('Node "%s" was not found in the source dimensions', $missingNodeId->value));
+                }
+                $nodesToVary[] = $missingNode;
+                if (!$missingNodeId->equals($nodeAggregateId)) {
+                    $createdParentVariants[] = $missingNodeId->value;
+                }
+                if ($patch->shouldCopyContent()) {
+                    $nodesToVary = [...$nodesToVary, ...$this->findContentToVary($missingNodeId, $sourceSubgraph)];
+                }
+            }
+            // A new variant inherits the subtree tags of its parent in the requested dimensions
+            $tagSources = $closestExistingAncestor === null ? [] : array_fill(0, count($nodesToVary), $closestExistingAncestor);
+        }
+
+        if (!$this->securityContext->areAuthorizationChecksDisabled()) {
+            foreach ($nodesToVary as $position => $nodeToVary) {
+                // What the content repository checks when it handles CreateNodeVariant
+                $sourceOriginNode = $contentRepository->getContentGraph($nodeToVary->workspaceName)
+                    ->getSubgraph($nodeToVary->originDimensionSpacePoint->toDimensionSpacePoint(), VisibilityConstraints::createEmpty())
+                    ->findNodeById($nodeToVary->aggregateId);
+                if ($sourceOriginNode === null || !$this->canEdit($sourceOriginNode)) {
+                    throw $fail(sprintf(
+                        'The editor may not edit node "%s" in %s, so its variant cannot be created from there.',
+                        $nodeToVary->aggregateId->value,
+                        $nodeToVary->originDimensionSpacePoint->toJson()
+                    ));
+                }
+                if (isset($tagSources[$position]) && !$this->canEdit($tagSources[$position])) {
+                    throw $fail(sprintf(
+                        'The editor could not edit the variant of node "%s" in %s, so it is not created.',
+                        $nodeToVary->aggregateId->value,
+                        $targetDimensionSpacePoint->toJson()
+                    ));
+                }
+            }
+        }
+
+        return [
+            'nodesToVary' => $nodesToVary,
+            'createdParentVariants' => $createdParentVariants,
+        ];
+    }
+
+    /**
+     * The non-tethered content below a page, like NodesController::createNodeVariantsForChildNodes() of
+     * Neos: tethered nodes are varied together with their parent.
+     *
+     * @return array<int, Node>
+     */
+    private function findContentToVary(NodeAggregateId $parentNodeAggregateId, ContentSubgraphInterface $subgraph): array
+    {
+        $contentNodes = [];
+        foreach ($subgraph->findChildNodes($parentNodeAggregateId, FindChildNodesFilter::create(nodeTypes: '!' . NodeTypeNameFactory::NAME_DOCUMENT)) as $childNode) {
+            if ($childNode->classification->isRegular()) {
+                $contentNodes[] = $childNode;
+            }
+            $contentNodes = [...$contentNodes, ...$this->findContentToVary($childNode->aggregateId, $subgraph)];
+        }
+
+        return $contentNodes;
+    }
+
+    private function canEdit(Node $node): bool
+    {
+        return $this->contentRepositoryAuthorizationService->getNodePermissions($node, $this->securityContext->getRoles())->edit;
     }
 
     /**

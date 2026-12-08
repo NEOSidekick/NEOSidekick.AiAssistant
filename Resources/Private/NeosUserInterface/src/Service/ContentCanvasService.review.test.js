@@ -28,7 +28,7 @@ function setup({cached = [], response = [page], blocked = false, documentPath = 
     const listeners = [];
     const popup = {opener: {}, closed: false, close() { this.closed = true; }, location: {replace: url => destinations.push(url)}};
     const fakeWindow = {
-        location: {href: 'https://backend.example/cms/neos/content?node=current'},
+        location: {href: 'https://backend.example/cms/neos/content?node=current', origin: 'https://backend.example'},
         open: (...args) => {
             opened.push(args);
             if (blocked) return null;
@@ -37,18 +37,25 @@ function setup({cached = [], response = [page], blocked = false, documentPath = 
         },
         addEventListener: (...args) => listeners.push(args)
     };
-    const backend = {get: () => ({q: context => ({find: selector => ({get: async () => {
+    const backend = {get: () => ({endpoints: {getWorkspaceInfo: async () => ({})}, q: context => ({find: selector => ({get: async () => {
         queries.push({context, selector});
         if (failure) throw new Error('lookup failed');
         return typeof response === 'function' ? response(selector) : response;
     }})})})};
     const module = {exports: {}};
     new Function('require', 'module', 'exports', 'window', serviceCode)(name => {
-        if (name === '@neos-project/neos-ui-redux-store') return {actions: {UI: {FlashMessages: {add: (...args) => args}}}};
+        if (name === '@neos-project/neos-ui-redux-store') return {
+            actions: {
+                UI: {FlashMessages: {add: (...args) => args}},
+                CR: {Workspaces: {update: info => ({type: 'workspaces-update', info})}, Nodes: {reloadState: options => ({type: 'nodes-reload', options})}},
+            },
+            actionTypes: {UI: {ContentCanvas: {RELOAD: 'canvas-reload'}}},
+        };
         if (name === '@neos-project/neos-ui-backend-connector') return backend;
         throw new Error(`Unexpected runtime dependency: ${name}`);
     }, module, module.exports, fakeWindow);
     let handler;
+    const forwarded = [];
     let activePath = documentPath;
     new module.exports.ContentCanvasService(
         {get: name => name === 'i18n'
@@ -59,10 +66,13 @@ function setup({cached = [], response = [page], blocked = false, documentPath = 
             siteNode: currentPath,
             byContextPath: Object.fromEntries(cached.map(n => [n.contextPath, n]))
         }}}), dispatch: event => events.push(event)},
-        {listenToMessages: fn => {handler = fn;}}
+        {listenToMessages: fn => {handler = fn;}, sendReviewResult: (...args) => forwarded.push(args)}
     );
     return {
-        popup, opened, events, queries, destinations, listeners,
+        popup, opened, events, queries, destinations, listeners, forwarded,
+        postFromPopup(data, {source = popup, origin = 'https://backend.example'} = {}) {
+            listeners.find(([type]) => type === 'message')[1]({data, source, origin});
+        },
         changePage: path => {activePath = path;},
         async click(id = identifier) {
             handler({data: {eventName: 'review-document-node', data: {documentNodeId: id}}});
@@ -83,12 +93,14 @@ function assertReview(fixture, documents) {
     assert.deepEqual([...url.searchParams], [
         ['moduleArguments[@action]', 'show'],
         ['moduleArguments[workspace]', 'user-editor'],
+        ['moduleArguments[presentation]', 'popup'],
         ...documents.map(document => ['moduleArguments[documents][]', document])
     ]);
-    assert.equal(fixture.popup.opener, null);
+    // Kept: the popup reports its results through it.
+    assert.notEqual(fixture.popup.opener, null);
     assert.equal(fixture.opened[0][2], 'popup,width=1200,height=900');
-    assert.equal(fixture.listeners[0][0], 'focus');
-    assert.deepEqual(fixture.listeners[0][2], {once: true});
+    const focusListener = fixture.listeners.find(([type]) => type === 'focus');
+    assert.deepEqual(focusListener[2], {once: true});
     assert.deepEqual(fixture.events, []);
 }
 
@@ -260,4 +272,52 @@ test('rejects non-UUID links and the live workspace before opening a window', as
     const fixture = setup({documentPath: nodeAddress(siteIdentifier, {language: 'de'}, 'live')});
     await fixture.click();
     assert.deepEqual(fixture.opened, []);
+});
+
+const reviewResult = (resultId = 'r1') => ({
+    type: 'workspace-review:result',
+    version: 1,
+    result: {resultId, action: 'published', remainingInScope: 0, scopeResolved: true, changes: []},
+});
+
+test('forwards a result of its own review popup to the assistant once and refreshes the editor', async () => {
+    const fixture = setup();
+    await fixture.clickDocuments([identifier]);
+    fixture.postFromPopup(reviewResult());
+    fixture.postFromPopup(reviewResult());
+    assert.equal(fixture.forwarded.length, 1);
+    const [reviewSessionId, result] = fixture.forwarded[0];
+    assert.equal(typeof reviewSessionId, 'string');
+    assert.equal(result.resultId, 'r1');
+    // Workspace info, document tree and canvas are refreshed.
+    assert.ok(fixture.events.length > 0);
+
+    fixture.postFromPopup(reviewResult('r2'));
+    assert.equal(fixture.forwarded.length, 2);
+    assert.equal(fixture.forwarded[1][0], reviewSessionId);
+});
+
+test('ignores results from other windows, other origins and unknown messages', async () => {
+    const fixture = setup();
+    await fixture.clickDocuments([identifier]);
+    fixture.postFromPopup(reviewResult(), {source: {}});
+    fixture.postFromPopup(reviewResult(), {origin: 'https://evil.example'});
+    fixture.postFromPopup({...reviewResult(), version: 2});
+    fixture.postFromPopup({type: 'something-else'});
+    assert.deepEqual(fixture.forwarded, []);
+});
+
+test('hands the dimension space point of each change to the assistant as lists of values', async () => {
+    const fixture = setup();
+    await fixture.clickDocuments([identifier]);
+    const message = reviewResult();
+    message.result.changes = [
+        {nodeIdentifier: identifier, nodeAddress: page.contextPath, dimensions: {language: 'de', country: 'at'}},
+        {nodeIdentifier: aboutIdentifier, dimensions: []},
+    ];
+    fixture.postFromPopup(message);
+    assert.deepEqual(fixture.forwarded[0][1].changes, [
+        {nodeIdentifier: identifier, nodeAddress: page.contextPath, dimensions: {language: ['de'], country: ['at']}},
+        {nodeIdentifier: aboutIdentifier, dimensions: []},
+    ]);
 });

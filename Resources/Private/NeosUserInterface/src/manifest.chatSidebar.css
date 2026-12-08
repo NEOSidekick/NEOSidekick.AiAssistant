@@ -13,13 +13,14 @@ body {
   grid-template-rows: 100%;
 }
 
+/* --neosidekick-sidebar-chosen-width is set on the body once the editor dragged the edge. */
 .neosidekick_appWrapper--sidebar-open {
-  --neosidekick-sidebar-width: 402px;
+  --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 402px);
 }
 
 @media screen and (max-width: 1480px) {
   .neosidekick_appWrapper--sidebar-open {
-    --neosidekick-sidebar-width: 302px;
+    --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 302px);
   }
 }
 
@@ -71,12 +72,12 @@ div[class*="_unappliedChangesOverlay"] {
 }
 
 #appContainer:has(.neosidekick_appWrapper--sidebar-open) ~ div {
-  --neosidekick-sidebar-width: 402px;
+  --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 402px);
 }
 
 @media screen and (max-width: 1480px) {
   #appContainer:has(.neosidekick_appWrapper--sidebar-open) ~ div {
-    --neosidekick-sidebar-width: 302px;
+    --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 302px);
   }
 }
 
@@ -84,11 +85,147 @@ div[class*="_unappliedChangesOverlay"] {
  * Style the sidebar
  */
 .neosidekick_sideBar {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: #222;
   z-index: 800;
   border-left: 2px solid #141414;
+}
+
+/**
+ * The draggable left edge: an 8 px grab area centred on the 2 px border, which turns blue
+ * on hover, focus and while dragged.
+ */
+.neosidekick_sideBar__resizeHandle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 8px;
+  /* Above the frame's loading placeholder (z-index 1), which would cover the edge until the frame has loaded. */
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.neosidekick_sideBar__resizeHandle::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  transition: background-color 0.15s;
+}
+
+.neosidekick_sideBar__resizeHandle:hover::after,
+.neosidekick_sideBar__resizeHandle:focus-visible::after,
+.neosidekick--resizing .neosidekick_sideBar__resizeHandle::after {
+  background: #00adee;
+}
+
+/* Fullscreen: the edge sits at the window's left border. */
+.neosidekick_appWrapper--sidebar-fullscreen .neosidekick_sideBar__resizeHandle {
+  left: 0;
+}
+
+.neosidekick_appWrapper--sidebar-fullscreen .neosidekick_sideBar__resizeHandle::after {
+  left: 0;
+}
+
+/* Below this width the open sidebar is always fullscreen: there is nothing to resize. */
+@media screen and (max-width: 1375px) {
+  .neosidekick_sideBar__resizeHandle {
+    display: none;
+  }
+}
+
+/* While dragging, the iframes must not take the pointer, and nothing gets selected. */
+.neosidekick--resizing,
+.neosidekick--resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.neosidekick--resizing iframe {
+  pointer-events: none !important;
+}
+
+/* After a release from a stretch, the edge glides back to the widest or narrowest width. */
+.neosidekick--settling .neosidekick_appWrapper {
+  transition: grid-template-columns 0.2s ease-out;
+}
+
+/**
+ * Past the open range: a dashed line where the sidebar goes fullscreen or collapses, and a
+ * label at the pointer that says what a release does.
+ */
+.neosidekick_dragHint {
+  pointer-events: none;
+}
+
+.neosidekick_dragHint__target {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: 3;
+  border-left: 2px dashed rgba(0, 173, 238, 0.7);
+}
+
+.neosidekick_dragHint__target--reached {
+  border-left: 2px solid #00adee;
+}
+
+.neosidekick_dragHint__targetLabel {
+  position: absolute;
+  top: 48px;
+  left: 6px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  background: #222;
+  border: 1px solid #00adee;
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.neosidekick_dragHint__targetLabel svg {
+  color: #00adee;
+}
+
+.neosidekick_dragHint__label {
+  position: fixed;
+  z-index: 4;
+  transform: translate(calc(-100% - 16px), -50%);
+  padding: 8px 12px;
+  background: #222;
+  border: 1px solid #00adee;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.neosidekick_dragHint__label--right {
+  transform: translate(16px, -50%);
+}
+
+.neosidekick_dragHint__progress {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  background: #3f3f3f;
+}
+
+.neosidekick_dragHint__progress > span {
+  display: block;
+  height: 100%;
+  background: #00adee;
 }
 
 .neosidekick_sideBar__title {

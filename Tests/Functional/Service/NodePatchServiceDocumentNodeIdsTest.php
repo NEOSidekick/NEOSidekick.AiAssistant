@@ -30,6 +30,8 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     private string $pageATextIdentifier;
     private string $pageBIdentifier;
     private string $pageBMainIdentifier;
+    private string $childIdentifier;
+    private string $grandchildIdentifier;
 
     protected function setUpContentInLive(): void
     {
@@ -46,6 +48,9 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $this->pageATextIdentifier = $pageATextId->value;
         $this->pageBIdentifier = $pageBId->value;
         $this->pageBMainIdentifier = $this->mainOf($pageBId)->value;
+        $childId = $this->createNode($pageAId, self::PAGE_NODE_TYPE, ['title' => 'Child of A', 'uriPathSegment' => 'child'], 'child');
+        $this->childIdentifier = $childId->value;
+        $this->grandchildIdentifier = $this->createNode($childId, self::PAGE_NODE_TYPE, ['title' => 'Grandchild of A', 'uriPathSegment' => 'grandchild'], 'grandchild')->value;
     }
 
     #[Test]
@@ -93,6 +98,28 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
         $this->assertSame([$this->pageAIdentifier], $result->getDocumentNodeIds());
+    }
+
+    #[Test]
+    public function deletingAPageNamesItAndEveryPageBelowIt(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'deleteNode', 'nodeId' => $this->pageAIdentifier],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->pageAIdentifier, $this->childIdentifier, $this->grandchildIdentifier], $result->getDocumentNodeIds());
+    }
+
+    #[Test]
+    public function movingAPageNamesItAndEveryPageBelowIt(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->childIdentifier, $this->grandchildIdentifier], $result->getDocumentNodeIds());
     }
 
     #[Test]

@@ -40,6 +40,8 @@ export interface ServerStreamMessage {
             sourceTool?: string;
             toolCallId?: string;
             documentNodeId?: string;
+            /** reload-content: the documents a write changed; checked at runtime. */
+            documentNodeIds?: unknown;
             documents?: string[];
             reviewSessionId?: string;
             contentNodeId?: string;

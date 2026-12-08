@@ -304,6 +304,18 @@ class NodePatchService
     }
 
     /**
+     * Remember the pages below a page that is deleted or moved: their addresses change with it,
+     * or they are gone. Content nodes have no pages below them.
+     */
+    private function rememberDocumentsBelow(NodeAggregateId $nodeAggregateId, ContentSubgraphInterface $subgraph): void
+    {
+        foreach ($subgraph->findChildNodes($nodeAggregateId, FindChildNodesFilter::create(nodeTypes: NodeTypeNameFactory::NAME_DOCUMENT)) as $childNode) {
+            $this->changedDocumentNodeIds[$childNode->aggregateId->value] = true;
+            $this->rememberDocumentsBelow($childNode->aggregateId, $subgraph);
+        }
+    }
+
+    /**
      * Resolve an anchor field: `$<ref>` and `$<ref>/<childName>` through the nodes created so far in this
      * batch, anything else as a node aggregate id or node address in the subgraph.
      *
@@ -809,8 +821,10 @@ class NodePatchService
                 $contentRepository->getNodeTypeManager()->getNodeType($node->nodeTypeName)?->getConfiguration('options.moveNodeStrategy')
             );
 
-            // The document the node leaves changes as well as the one it moves to
+            // The document the node leaves changes as well as the one it moves to. A moved page
+            // takes the pages below it along.
             $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
+            $this->rememberDocumentsBelow($node->aggregateId, $subgraph);
 
             $contentRepository->handle(MoveNodeAggregate::create(
                 $subgraph->getWorkspaceName(),
@@ -868,6 +882,9 @@ class NodePatchService
             );
         }
         $this->rememberChangedDocumentOf(NodeAggregateId::fromString($patch->getNodeId()), $subgraph);
+        foreach ($plan['createdParentVariants'] as $createdParentVariant) {
+            $this->changedDocumentNodeIds[$createdParentVariant] = true;
+        }
 
         return [
             'index' => $index,
@@ -1053,6 +1070,7 @@ class NodePatchService
             $node = $this->resolveAnchor($patch->getNodeId(), $index, 'deleteNode', $subgraph);
 
             $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
+            $this->rememberDocumentsBelow($node->aggregateId, $subgraph);
             // allSpecializations is the closest equivalent to the old variant-scoped remove()
             $contentRepository->handle(RemoveNodeAggregate::create(
                 $subgraph->getWorkspaceName(),

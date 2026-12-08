@@ -107,6 +107,15 @@ class NodePatchServiceCreateVariantTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function theChangedPagesNameTheVariantAndEveryParentVariantItCreated(): void
+    {
+        $result = $this->createVariant('child', true, 'generalization', 'independent');
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->ids['child']->value, $this->ids['page']->value], $result->getDocumentNodeIds());
+    }
+
+    #[Test]
     public function anEmptyVariantHasItsCollectionsButNoContent(): void
     {
         $result = $this->createVariant('page', false, 'generalization', 'independent');

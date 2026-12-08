@@ -411,7 +411,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
     {
       "identifier": "uuid-1",
       "nodeType": "CodeQ.Site:Document.AbstractPage",
-      "path": "/sites/my-site",
+      "path": "/<Neos.Neos:Sites>/my-site",
       "depth": 0,
       "title": "Homepage",
       "uriPath": "/",
@@ -429,7 +429,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
     {
       "identifier": "uuid-2",
       "nodeType": "CodeQ.Site:Document.AbstractPage",
-      "path": "/sites/my-site/about",
+      "path": "/<Neos.Neos:Sites>/my-site/about",
       "depth": 1,
       "title": "About Us",
       "uriPath": "/about",
@@ -612,8 +612,8 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
     {
       "identifier": "uuid-1",
       "nodeType": "CodeQ.Site:Content.Text.Block",
-      "path": "/sites/my-site/main/text-1",
-      "depth": 4,
+      "path": "/<Neos.Neos:Sites>/my-site/main/text-1",
+      "depth": 3,
       "properties": {
         "title": "Welcome Message",
         "text": "<p>Welcome to our website</p>"
@@ -623,13 +623,13 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
       "lastModificationDateTime": "2026-07-05T16:50:56+02:00",
       "lastPublicationDateTime": "2026-07-05T16:51:10+02:00",
       "parentDocumentIdentifier": "uuid-doc-1",
-      "parentDocumentPath": "/sites/my-site",
+      "parentDocumentPath": "/<Neos.Neos:Sites>/my-site",
       "parentDocumentTitle": "Homepage"
     },
     {
       "identifier": "uuid-2",
       "nodeType": "CodeQ.Site:Document.Page",
-      "path": "/sites/my-site/welcome",
+      "path": "/<Neos.Neos:Sites>/my-site/welcome",
       "depth": 2,
       "properties": {
         "title": "Welcome Page"

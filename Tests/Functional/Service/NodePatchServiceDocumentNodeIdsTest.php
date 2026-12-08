@@ -5,12 +5,14 @@ namespace NEOSidekick\AiAssistant\Tests\Functional\Service;
 use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Command\CreateNodeAggregateWithNode;
 use Neos\ContentRepository\Core\Feature\NodeModification\Dto\PropertyValuesToWrite;
+use Neos\ContentRepository\Core\NodeType\NodeType;
 use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
+use NEOSidekick\AiAssistant\Service\PropertyNormalizer;
 use NEOSidekick\AiAssistant\Tests\Functional\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -136,6 +138,68 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     }
 
     /**
+     * The first patch writes to page A. The second passes validation and fails while it is executed,
+     * forced through the property normalizer of the service. The content repository has no rollback,
+     * so the write to page A stays; the failed batch still names no pages.
+     */
+    #[Test]
+    public function aBatchThatFailsAfterItsFirstWriteNamesNoPages(): void
+    {
+        $service = $this->objectManager->get(NodePatchService::class);
+        $this->inject($service, 'propertyNormalizer', new class extends PropertyNormalizer {
+            private int $calls = 0;
+
+            public function normalizeProperties(array $properties, NodeType $nodeType): array
+            {
+                if (++$this->calls > 1) {
+                    throw new \RuntimeException('Normalizing failed');
+                }
+
+                return parent::normalizeProperties($properties, $nodeType);
+            }
+        });
+
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
+            ['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']],
+        ], $service);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertFalse($result->isRollbackPerformed());
+        $this->assertSame(1, $result->getError()->getPatchIndex());
+        $this->assertStringContainsString('Normalizing failed', $result->getError()->getMessage());
+        $this->assertSame([], $result->getDocumentNodeIds());
+        $this->assertArrayNotHasKey('documentNodeIds', $result->jsonSerialize());
+        $this->assertSame(
+            'changed',
+            $this->subgraph($this->currentUserWorkspace)->findNodeById(NodeAggregateId::fromString($this->pageATextIdentifier))?->getProperty('text'),
+            'The first patch was written'
+        );
+    }
+
+    /**
+     * The service is no singleton, so the test keeps one instance for both batches.
+     */
+    #[Test]
+    public function aServiceThatAppliesASecondBatchNamesOnlyThePagesOfThatBatch(): void
+    {
+        $service = $this->objectManager->get(NodePatchService::class);
+        $first = $this->applyPatches(
+            [['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']]],
+            $service
+        );
+        $this->assertSame([$this->pageAIdentifier], $first->getDocumentNodeIds(), json_encode($first));
+
+        $second = $this->applyPatches(
+            [['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']]],
+            $service
+        );
+
+        $this->assertTrue($second->isSuccess(), json_encode($second));
+        $this->assertSame([$this->pageBIdentifier], $second->getDocumentNodeIds());
+    }
+
+    /**
      * @param array<string, mixed> $properties
      */
     private function createNode(NodeAggregateId $parentId, string $nodeType, array $properties, ?string $nodeName = null): NodeAggregateId
@@ -165,11 +229,11 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     /**
      * @param array<int, array<string, mixed>> $patches
      */
-    private function applyPatches(array $patches): PatchResult
+    private function applyPatches(array $patches, ?NodePatchService $service = null): PatchResult
     {
         $language = $this->primaryLanguage();
 
-        return $this->objectManager->get(NodePatchService::class)->applyPatches(
+        return ($service ?? $this->objectManager->get(NodePatchService::class))->applyPatches(
             $patches,
             $this->currentUserWorkspace,
             $language === null ? [] : [$this->languageDimensionId()->value => [$language]]

@@ -17,6 +17,7 @@ use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
+use NEOSidekick\AiAssistant\Service\NodeTreeExtractor;
 use NEOSidekick\AiAssistant\Service\NodeVisibility;
 use NEOSidekick\AiAssistant\Tests\Functional\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
@@ -170,6 +171,19 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
         $this->assertTrue($this->findNode('text-variant', $this->specialization)->tags->contain(NeosSubtreeTag::disabled()));
+        $tree = $this->objectManager->get(NodeTreeExtractor::class)->extract(
+            $this->ids['main']->value,
+            $this->currentUserWorkspace,
+            [$this->languageDimensionId()->value => [$this->specialization, $this->generalization]]
+        );
+        $hiddenNodeIds = [];
+        foreach ($this->collectTreeNodes($tree['rootNode']) as $treeNode) {
+            if (array_key_exists('_hidden', $treeNode['properties'])) {
+                $this->assertTrue($treeNode['properties']['_hidden']);
+                $hiddenNodeIds[] = $treeNode['id'];
+            }
+        }
+        $this->assertSame([$this->ids['text-variant']->value], $hiddenNodeIds, 'Reading the content back reports exactly the hidden element as hidden');
         $this->assertNull($this->visitorSubgraph($this->specialization)->findNodeById($this->ids['text-variant']));
         $generalNode = $this->visitorSubgraph($this->generalization)->findNodeById($this->ids['text-variant']);
         $this->assertNotNull($generalNode, 'The node of the generalization stays visible');
@@ -309,6 +323,24 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
             $this->currentUserWorkspace,
             [$this->languageDimensionId()->value => [$this->specialization, $this->generalization]]
         );
+    }
+
+    /**
+     * @param array<string, mixed> $node
+     * @return array<int, array<string, mixed>> the node and all its descendants
+     */
+    private function collectTreeNodes(array $node): array
+    {
+        $nodes = [$node];
+        foreach ($node['children'] ?? [] as $child) {
+            foreach (isset($child['nodes']) ? $child['nodes'] : [$child] as $childNode) {
+                if (is_array($childNode) && isset($childNode['id'])) {
+                    $nodes = array_merge($nodes, $this->collectTreeNodes($childNode));
+                }
+            }
+        }
+
+        return $nodes;
     }
 
     private function findNode(string $nodeName, string $language, ?string $workspace = null): ?Node

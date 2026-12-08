@@ -15,6 +15,7 @@ use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\Flow\Annotations as Flow;
 use Neos\Media\Domain\Model\Asset;
+use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
 
 /**
  * Service to extract raw node tree data from Neos.
@@ -161,6 +162,12 @@ class NodeTreeExtractor
 
             // Serialize the property value
             $result[$propertyName] = $this->serializePropertyValue($propertyValue);
+        }
+
+        // `_hidden` is the node's visibility flag, not a stored property: report the flag itself
+        unset($result['_hidden']);
+        if ($node->tags->withoutInherited()->contain(NeosSubtreeTag::disabled())) {
+            $result['_hidden'] = true;
         }
 
         return $result;

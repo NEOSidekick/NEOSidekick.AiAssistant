@@ -135,6 +135,7 @@ class PatchValidator
         $this->pendingNodeCoverage = [];
         $this->deletedStoredNodeIds = [];
         try {
+            $this->refuseChangesAffectingOtherDimensions($patches, $subgraph);
             foreach ($patches as $patchIndex => $patch) {
                 $this->validatePatch($patch, $patchIndex, $subgraph);
             }
@@ -146,6 +147,74 @@ class PatchValidator
             $this->pendingNodeCoverage = [];
             $this->deletedStoredNodeIds = [];
         }
+    }
+
+    /**
+     * Refuse the batch when it changes a node that the requested dimension only shows through a
+     * dimension fallback in a way that reaches the dimension it is shown from: its properties are
+     * stored there (SetNodeProperties writes to the origin), and a move takes every variant of the
+     * node along. Variant creation and changes to other languages must remain explicit editor
+     * decisions in the Neos UI.
+     *
+     * Hiding and deleting only change the requested dimension and its specializations
+     * (NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS) and are not refused.
+     *
+     * All such nodes of the batch are named at once, so the batch can be resent without them.
+     *
+     * @param array<int, AbstractPatch> $patches
+     * @throws PatchFailedException
+     */
+    private function refuseChangesAffectingOtherDimensions(array $patches, ContentSubgraphInterface $subgraph): void
+    {
+        $refusals = [];
+        $firstRefusal = null;
+        foreach ($patches as $patchIndex => $patch) {
+            $changesTheOrigin = $patch instanceof MoveNodePatch
+                || ($patch instanceof UpdateNodePatch && $this->withoutInternalProperties($patch->getProperties()) !== []);
+            if (!$changesTheOrigin) {
+                continue;
+            }
+
+            // `$<ref>` anchors address nodes created by this batch, which originate in the requested dimension
+            $nodeId = $patch->getNodeId();
+            if (RefAnchor::isAnchor($nodeId) || isset($refusals[$nodeId])) {
+                continue;
+            }
+
+            try {
+                $node = $this->getNodeById($nodeId, $patchIndex, $patch->getOperation(), $subgraph);
+            } catch (PatchFailedException $e) {
+                // Reported by the validation of the patch itself
+                continue;
+            }
+            if ($node->originDimensionSpacePoint->toDimensionSpacePoint()->equals($subgraph->getDimensionSpacePoint())) {
+                continue;
+            }
+
+            $refusals[$nodeId] = sprintf(
+                '"%s" is a dimension fallback shown from %s: updating its properties or moving it here would change it '
+                . 'there as well. To give it its own content in %s, the editor must create the variant in the Neos UI first',
+                $nodeId,
+                $node->originDimensionSpacePoint->toJson(),
+                $subgraph->getDimensionSpacePoint()->toJson()
+            );
+            $firstRefusal ??= [$patchIndex, $patch->getOperation(), $nodeId];
+        }
+
+        if ($firstRefusal === null) {
+            return;
+        }
+
+        throw new PatchFailedException(
+            sprintf(
+                'Not applied, because these changes would affect other content dimensions: %s. '
+                . 'Resend the batch without them.',
+                implode('; ', $refusals)
+            ),
+            $firstRefusal[0],
+            $firstRefusal[1],
+            $firstRefusal[2]
+        );
     }
 
     /**
@@ -334,28 +403,12 @@ class PatchValidator
             );
         }
 
-        // Fallback nodes (origin differs from the requested dimension) are not editable:
-        // writing to the origin would change the source language's content, materializing a
-        // variant as a side effect would detach the page from its fallback chain. Variant
-        // creation must remain an explicit editor decision in the Neos UI.
-        $storedNode = $node->getStoredNode();
-        if ($storedNode !== null && !$storedNode->originDimensionSpacePoint->toDimensionSpacePoint()->equals($subgraph->getDimensionSpacePoint())) {
-            throw new PatchFailedException(
-                sprintf(
-                    'Node "%s" is a fallback of dimension %s in the requested dimension %s and cannot be edited. Create the variant in the Neos UI first.',
-                    $patch->getNodeId(),
-                    $storedNode->originDimensionSpacePoint->toJson(),
-                    $subgraph->getDimensionSpacePoint()->toJson()
-                ),
-                $patchIndex,
-                'updateNode',
-                $patch->getNodeId()
-            );
-        }
-
         // Neos refuses to disable an auto-created child (NeosSubtreeTaggingConstraintChecks)
         $properties = $patch->getProperties();
-        if (array_key_exists('_hidden', $properties) && (bool)$properties['_hidden'] && $node->isTetheredNode()) {
+        if (array_key_exists('_hidden', $properties) && !is_bool($properties['_hidden'])) {
+            throw new PatchFailedException('Property "_hidden" must be true or false.', $patchIndex, 'updateNode', $patch->getNodeId());
+        }
+        if (($properties['_hidden'] ?? false) && $node->isTetheredNode()) {
             throw new PatchFailedException(
                 sprintf(
                     '%s is an auto-created child node and cannot be hidden: it is part of its parent node type. Hide its parent node instead.',
@@ -1063,6 +1116,17 @@ class PatchValidator
     }
 
     /**
+     * Internal properties like "_hidden" are handled as node state (disable/enable), not as schema properties.
+     *
+     * @param array<string, mixed> $properties
+     * @return array<string, mixed>
+     */
+    private function withoutInternalProperties(array $properties): array
+    {
+        return array_filter($properties, static fn($propertyName) => !str_starts_with((string)$propertyName, '_'), ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
      * Validate properties using the PropertiesProcessor from NodeTemplates.
      *
      * Properties are normalized before validation to convert asset objects
@@ -1077,8 +1141,7 @@ class PatchValidator
      */
     private function validateProperties(array $properties, NodeType $nodeType, int $patchIndex, string $operation, ContentSubgraphInterface $subgraph): void
     {
-        // Internal properties like "_hidden" are handled as node state (disable/enable), not as schema properties
-        $properties = array_filter($properties, static fn($propertyName) => !str_starts_with((string)$propertyName, '_'), ARRAY_FILTER_USE_KEY);
+        $properties = $this->withoutInternalProperties($properties);
         if (empty($properties)) {
             return;
         }

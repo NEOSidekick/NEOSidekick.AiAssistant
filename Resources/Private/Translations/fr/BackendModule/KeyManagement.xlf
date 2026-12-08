@@ -30,6 +30,10 @@
                 <source>Give this installation a new key</source>
                 <target xml:lang="fr" state="translated">Donner une nouvelle clé à cette installation</target>
             </trans-unit>
+            <trans-unit id="needsNewKey.confirm" xml:space="preserve">
+                <source>Give this installation a new key? Tools and editors here must be connected again afterwards, and the conversation history starts anew.</source>
+                <target xml:lang="fr" state="translated">Donner une nouvelle clé à cette installation ? Les outils et éditeurs d'ici devront ensuite être reconnectés, et l'historique de conversation recommence.</target>
+            </trans-unit>
             <trans-unit id="checkFailed.expired" xml:space="preserve">
                 <source>The server clock of this installation is off. Ask your hosting provider to fix the time, then reload.</source>
                 <target xml:lang="fr" state="translated">L'horloge du serveur de cette installation est décalée. Demandez à votre hébergeur de la corriger, puis rechargez la page.</target>
@@ -51,24 +55,36 @@
                 <target xml:lang="fr" state="translated">Remplacer la clé</target>
             </trans-unit>
             <trans-unit id="healthy.isCopy" xml:space="preserve">
-                <source>This is a copy of another installation</source>
-                <target xml:lang="fr" state="translated">Ceci est une copie d'une autre installation</target>
+                <source>This is a copy</source>
+                <target xml:lang="fr" state="translated">Ceci est une copie</target>
+            </trans-unit>
+            <trans-unit id="secondInstallation.question" xml:space="preserve">
+                <source>Is this a second installation beside {0}?</source>
+                <target xml:lang="fr" state="translated">Est-ce une deuxième installation à côté de {0} ?</target>
+            </trans-unit>
+            <trans-unit id="secondInstallation.questionGeneric" xml:space="preserve">
+                <source>Is this a second installation beside the original?</source>
+                <target xml:lang="fr" state="translated">Est-ce une deuxième installation à côté de l'original ?</target>
+            </trans-unit>
+            <trans-unit id="secondInstallation.copy.when" xml:space="preserve">
+                <source>Only if this installation runs beside the original, with a copy of its database (staging, test, local). Not for a new address or website of this installation, and not after a server move or a restore.</source>
+                <target xml:lang="fr" state="translated">Uniquement si cette installation fonctionne à côté de l'original, avec une copie de sa base de données (préproduction, test, local). Pas pour une nouvelle adresse ou un nouveau site de cette installation, ni après un déménagement de serveur ou une restauration.</target>
+            </trans-unit>
+            <trans-unit id="secondInstallation.replaceKey.when" xml:space="preserve">
+                <source>Only on the original, for example after a database dump was shared. On a second installation the original loses its key.</source>
+                <target xml:lang="fr" state="translated">Uniquement sur l'original, par exemple après le partage d'un dump de base. Sur une deuxième installation, l'original y perd sa clé.</target>
             </trans-unit>
             <trans-unit id="replaceKey.confirm" xml:space="preserve">
-                <source>Replace this installation's key, for example after sharing a database dump? Editors and tools here keep working. Copies still using the old key stop working.</source>
-                <target xml:lang="fr" state="translated">Remplacer la clé de cette installation, par exemple après le partage d'un dump de base ? Les éditeurs et outils d'ici continuent. Les copies qui utilisent l'ancienne clé cessent de fonctionner.</target>
+                <source>Replace this installation's key? Only on the original: editors and tools here keep working, copies still using the old key stop working. On a second installation the original loses its key and its editors their conversation history.</source>
+                <target xml:lang="fr" state="translated">Remplacer la clé de cette installation ? Uniquement sur l'original : les éditeurs et outils d'ici continuent, les copies qui utilisent l'ancienne clé cessent de fonctionner. Sur une deuxième installation, l'original y perd sa clé et ses éditeurs leur historique de conversation.</target>
             </trans-unit>
-            <trans-unit id="reenrol.confirm" xml:space="preserve">
-                <source>Give this installation its own key? {0} keeps working. Tools and editors connected here must be connected again.</source>
-                <target xml:lang="fr" state="translated">Donner à cette installation sa propre clé ? {0} continue de fonctionner. Les outils et éditeurs connectés ici devront être reconnectés.</target>
-            </trans-unit>
-            <trans-unit id="reenrol.confirmGeneric" xml:space="preserve">
-                <source>Give this installation its own key? Tools and editors connected here must be connected again.</source>
-                <target xml:lang="fr" state="translated">Donner à cette installation sa propre clé ? Les outils et éditeurs connectés ici devront être reconnectés.</target>
+            <trans-unit id="reenrol.confirmCopy" xml:space="preserve">
+                <source>Give this copy its own key? Only on a second installation with a copy of the original's database, not for a new address or website of this installation and not after a server move or a restore. The original keeps working; tools and editors here must be connected again, and the conversation history starts anew here.</source>
+                <target xml:lang="fr" state="translated">Donner à cette copie sa propre clé ? Uniquement sur une deuxième installation avec une copie de la base de données de l'original, pas pour une nouvelle adresse ou un nouveau site de cette installation, ni après un déménagement de serveur ou une restauration. L'original continue de fonctionner ; les outils et éditeurs d'ici devront être reconnectés, et l'historique de conversation recommence ici.</target>
             </trans-unit>
             <trans-unit id="question.intro" xml:space="preserve">
-                <source>This installation answers on {0}. NEOSidekick registered it as {1}. Did you copy this database from another installation? Then choose "This is a copy".</source>
-                <target xml:lang="fr" state="translated">Cette installation répond sur {0}. NEOSidekick l'a enregistrée comme {1}. Avez-vous copié cette base depuis une autre installation ? Alors choisissez « Ceci est une copie ».</target>
+                <source>This installation answers on {0}. NEOSidekick registered it as {1}. Choose below what applies: a new address of this installation, a copy or a move.</source>
+                <target xml:lang="fr" state="translated">Cette installation répond sur {0}. NEOSidekick l'a enregistrée comme {1}. Choisissez ci-dessous ce qui s'applique : une nouvelle adresse de cette installation, une copie ou un déménagement.</target>
             </trans-unit>
             <trans-unit id="answer1.title" xml:space="preserve">
                 <source>Same installation, new web address</source>
@@ -159,12 +175,16 @@
                 <target xml:lang="fr" state="translated">NEOSidekick n'a pas accepté la modification : « {0} ». Rien n'a changé — cette installation garde sa clé actuelle.</target>
             </trans-unit>
             <trans-unit id="failure.chainDomainMismatchHint" xml:space="preserve">
-                <source>This installation's key is registered for another domain. Give this installation its own key below; tools connected here must be connected again afterwards.</source>
-                <target xml:lang="fr" state="translated">La clé de cette installation est enregistrée pour un autre domaine. Donnez ci-dessous une clé propre à cette installation ; les outils connectés ici devront ensuite être reconnectés.</target>
+                <source>The key is registered for {0}; this page reports another address. If this is a copy, give it its own key here. If this is the original, open this page on {0} so that the waiting key change is completed.</source>
+                <target xml:lang="fr" state="translated">La clé est enregistrée pour {0} ; cette page annonce une autre adresse. Si c'est une copie, donnez-lui ici sa propre clé. Si c'est l'original, ouvrez cette page sur {0} pour que le changement de clé en attente soit terminé.</target>
+            </trans-unit>
+            <trans-unit id="failure.chainDomainMismatchHintGeneric" xml:space="preserve">
+                <source>The key is registered for another address than the one this page reports. If this is a copy, give it its own key here. If this is the original, open this page on the registered address so that the waiting key change is completed.</source>
+                <target xml:lang="fr" state="translated">La clé est enregistrée pour une autre adresse que celle annoncée par cette page. Si c'est une copie, donnez-lui ici sa propre clé. Si c'est l'original, ouvrez cette page sur l'adresse enregistrée pour que le changement de clé en attente soit terminé.</target>
             </trans-unit>
             <trans-unit id="signingKey.status.reenrolled" xml:space="preserve">
-                <source>Registered as a new installation. Connected tools had to be reconnected with the new address.</source>
-                <target xml:lang="fr">Enregistrée comme nouvelle installation. Les outils connectés ont dû être reconnectés avec la nouvelle adresse.</target>
+                <source>Registered as a new installation. Connected tools and editors have to be reconnected.</source>
+                <target xml:lang="fr" state="translated">Enregistrée comme nouvelle installation. Les outils et éditeurs connectés doivent être reconnectés.</target>
             </trans-unit>
             <trans-unit id="signingKey.regenerate.unusableAbort" xml:space="preserve">
                 <source>The key was not changed: the stored key cannot be used. Restore a backup, or give this installation a new key.</source>

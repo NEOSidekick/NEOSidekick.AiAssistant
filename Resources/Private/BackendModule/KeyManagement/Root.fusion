@@ -5,9 +5,13 @@ include: resource://Neos.Fusion/Private/Fusion/Root.fusion
 #
 # Renders one of the four states the controller derives - `needs_new_key`, `check_failed`,
 # `host_unknown` and `healthy` - each offering only the action that fits it. The state is a box in
-# the colours of Neos' own notifications; the actions sit in the module footer, the three answers
-# to `host_unknown` in their own cards. Every key change is confirmed in a Neos modal and posted
-# through one helper form that carries the CSRF token, as Neos' Sites module does.
+# the colours of Neos' own notifications. A healthy page shows only that box: its two key actions
+# ("this is a copy", "replace key") sit behind one collapsed question, so neither looks like the
+# next step. The footer holds the one action of `check_failed` and of `needs_new_key`, the three
+# answers to `host_unknown` sit in their own cards. Only the harmless or expected actions use the
+# primary colour (answer 1, "check again", `needs_new_key`); no key action is orange. Every key
+# change is confirmed in a Neos modal and posted through one helper form that carries the CSRF
+# token, as Neos' Sites module does.
 #
 # AFX does not escape interpolated content, so every server-supplied value goes through
 # String.htmlSpecialChars; tag attributes are escaped by Neos.Fusion:Tag itself.
@@ -34,7 +38,6 @@ NEOSidekick.AiAssistant.BackendModule.KeyManagementController.index = NEOSidekic
         arguments.module = 'ai-assistant/keyManagement'
     }
     regenerateFailure = ${regenerateFailure}
-    regenerateRejectionReason = ${regenerateRejectionReason}
     relabelError = ${relabelError}
 }
 
@@ -47,7 +50,6 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement) < prototype(Neos.
     sitesModuleUri = ''
     keyManagementUri = ''
     regenerateFailure = null
-    regenerateRejectionReason = null
     relabelError = null
 
     renderer = Neos.Fusion:Component {
@@ -59,7 +61,6 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement) < prototype(Neos.
         sitesModuleUri = ${props.sitesModuleUri}
         keyManagementUri = ${props.keyManagementUri}
         regenerateFailure = ${props.regenerateFailure}
-        regenerateRejectionReason = ${props.regenerateRejectionReason}
         relabelError = ${props.relabelError}
         state = ${props.keyState.state}
         variant = ${props.keyState.variant}
@@ -70,22 +71,25 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement) < prototype(Neos.
         showMove = ${props.keyState.state == 'host_unknown' && !this.pending}
         # The copy answer stays offered while a change is pending: it replaces the waiting pair,
         # the only way out of one NEOSidekick keeps refusing (chain_domain_mismatch).
-        showCopyInFooter = ${props.keyState.state == 'healthy' || (props.keyState.state == 'check_failed' && this.pending)}
-        offerReenrol = ${this.showCopyInFooter || props.keyState.state == 'host_unknown' || props.keyState.state == 'needs_new_key'}
+        showSecondInstallation = ${props.keyState.state == 'healthy' || (props.keyState.state == 'check_failed' && this.pending)}
+        # Only that refusal opens the section: a key change that merely timed out must not put an
+        # open copy action next to a warning. rawResult is this render's push, which retries the
+        # pending pair, so the section stays open across reloads.
+        copyIsTheWayOut = ${props.keyState.state == 'check_failed' && this.pending && props.keyState.rawResult == 'chain_domain_mismatch'}
+        offerReenrol = ${this.showSecondInstallation || props.keyState.state == 'host_unknown' || props.keyState.state == 'needs_new_key'}
+        # Empty when NEOSidekick never echoed a label, unlike registeredHost, which falls back to "unknown"
+        namedRegisteredHost = ${props.keyState.registeredHost ? String.htmlSpecialChars(props.keyState.registeredHost) : ''}
         registeredHost = ${props.keyState.registeredHost ? String.htmlSpecialChars(props.keyState.registeredHost) : I18n.translate('technical.unknown', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
         thisHost = ${props.keyState.thisHost ? String.htmlSpecialChars(props.keyState.thisHost) : I18n.translate('technical.unknown', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
-        reenrolConfirm = ${props.keyState.registeredHost ? I18n.translate('reenrol.confirm', null, [props.keyState.registeredHost], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant') : I18n.translate('reenrol.confirmGeneric', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
 
         renderer = afx`
             <div data-key-management="true" data-key-state={props.state} data-key-variant={props.variant}>
-                <p class="neos-sidekick-key-intro">{I18n.translate('intro', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</p>
+                <p @if={props.state != 'healthy'} class="neos-sidekick-key-intro">{I18n.translate('intro', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</p>
 
                 <NEOSidekick.AiAssistant:BackendModule.KeyManagement.Status @if={props.regenerateFailure} kind="error" attributes.data-key-failure="true">
                     <strong>{I18n.translate('failure.title', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</strong>
                     {' '}
                     {I18n.translate('failure.body', null, [String.htmlSpecialChars(props.regenerateFailure)], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
-                    {props.regenerateRejectionReason == 'chain_domain_mismatch' ? ' ' : ''}
-                    {props.regenerateRejectionReason == 'chain_domain_mismatch' ? I18n.translate('failure.chainDomainMismatchHint', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant') : ''}
                 </NEOSidekick.AiAssistant:BackendModule.KeyManagement.Status>
 
                 <NEOSidekick.AiAssistant:BackendModule.KeyManagement.Status @if={props.pending} kind="warning" attributes.data-key-pending-banner="true">
@@ -113,16 +117,21 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement) < prototype(Neos.
                     {I18n.translate('healthy.status', null, [props.registeredHost], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
                 </NEOSidekick.AiAssistant:BackendModule.KeyManagement.Status>
 
+                <NEOSidekick.AiAssistant:BackendModule.KeyManagement.SecondInstallation
+                    @if={props.showSecondInstallation}
+                    registeredHost={props.namedRegisteredHost}
+                    copyIsTheWayOut={props.copyIsTheWayOut}
+                    showReplaceKey={props.showReplaceKey}
+                />
+
                 <NEOSidekick.AiAssistant:BackendModule.KeyManagement.TechnicalDetails keyState={props.keyState} />
 
                 <form id="neos-sidekick-key-post" method="POST" action={props.keyManagementUri}>
                     <input type="hidden" name="__csrfToken" value={props.csrfToken} />
                 </form>
 
-                <div @if={props.showReplaceKey || props.showCopyInFooter || props.state == 'needs_new_key' || props.state == 'check_failed'} class="neos-footer">
+                <div @if={props.state == 'needs_new_key' || props.state == 'check_failed'} class="neos-footer">
                     <a @if={props.state == 'check_failed'} href={props.keyManagementUri} class="neos-button neos-button-primary" data-key-link="recheck">{I18n.translate('checkFailed.button', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</a>
-                    <button @if={props.showReplaceKey} type="button" class="neos-button" data-toggle="modal" href="#neos-sidekick-key-confirm-replace-key" data-key-form="replace-key">{I18n.translate('healthy.replaceKey', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
-                    <button @if={props.showCopyInFooter} type="button" class="neos-button neos-button-warning" data-toggle="modal" href="#neos-sidekick-key-confirm-reenrol" data-key-form="reenrol">{I18n.translate('healthy.isCopy', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
                     <button @if={props.state == 'needs_new_key'} type="button" class="neos-button neos-button-primary" data-toggle="modal" href="#neos-sidekick-key-confirm-reenrol" data-key-form="reenrol">{I18n.translate('needsNewKey.button', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
                 </div>
 
@@ -136,10 +145,10 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement) < prototype(Neos.
                 <NEOSidekick.AiAssistant:BackendModule.KeyManagement.Confirm
                     @if={props.offerReenrol}
                     id="neos-sidekick-key-confirm-reenrol"
-                    question={props.reenrolConfirm}
+                    question={props.state == 'needs_new_key' ? I18n.translate('needsNewKey.confirm', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant') : I18n.translate('reenrol.confirmCopy', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
                     actionUri={props.reenrolActionUri}
                     label={props.state == 'needs_new_key' ? I18n.translate('needsNewKey.button', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant') : I18n.translate('answer2.button', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}
-                    kind={props.state == 'needs_new_key' ? 'primary' : 'warning'}
+                    kind={props.state == 'needs_new_key' ? 'primary' : ''}
                 />
                 <NEOSidekick.AiAssistant:BackendModule.KeyManagement.Confirm
                     @if={props.showMove}
@@ -202,11 +211,11 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement.Question) < protot
                     </div>
                 </div>
 
-                <div class="neos-sidekick-key-answer neos-sidekick-key-answer--warning" data-key-answer="2">
+                <div class="neos-sidekick-key-answer neos-sidekick-key-answer--neutral" data-key-answer="2">
                     <h3>{I18n.translate('answer2.title', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</h3>
                     <p>{I18n.translate('answer2.body', null, [props.registeredHost], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</p>
                     <div class="neos-sidekick-key-answer__action">
-                        <button type="button" class="neos-button neos-button-warning" data-toggle="modal" href="#neos-sidekick-key-confirm-reenrol" data-key-form="reenrol">{I18n.translate('answer2.button', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
+                        <button type="button" class="neos-button" data-toggle="modal" href="#neos-sidekick-key-confirm-reenrol" data-key-form="reenrol">{I18n.translate('answer2.button', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
                     </div>
                 </div>
 
@@ -227,6 +236,37 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement.Question) < protot
 }
 
 ##
+# The two key actions that only make sense when a second installation exists, folded away behind
+# the question that tells the administrator whether they apply. A copy can look entirely healthy
+# (it inherited the original's base URI or domain), so the copy answer has to stay reachable here;
+# each action carries the sentence saying when it is the right one. Open only when NEOSidekick
+# refuses the pending key change with `chain_domain_mismatch`: then a hint names both ways out,
+# because the same refusal reaches an original opened on an address outside its registered ones.
+#
+prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement.SecondInstallation) < prototype(Neos.Fusion:Component) {
+    # Already escaped; empty when NEOSidekick never echoed a label
+    registeredHost = ''
+    copyIsTheWayOut = false
+    # Not while a key change is pending
+    showReplaceKey = false
+
+    renderer = afx`
+        <details class="neos-sidekick-key-details" data-key-second-installation="true" open={props.copyIsTheWayOut}>
+            <summary>{props.registeredHost ? I18n.translate('secondInstallation.question', null, [props.registeredHost], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant') : I18n.translate('secondInstallation.questionGeneric', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</summary>
+            <p @if={props.copyIsTheWayOut} class="neos-sidekick-key-details__hint" data-key-mismatch-hint="true">{props.registeredHost ? I18n.translate('failure.chainDomainMismatchHint', null, [props.registeredHost], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant') : I18n.translate('failure.chainDomainMismatchHintGeneric', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</p>
+            <div class="neos-sidekick-key-details__action">
+                <p>{I18n.translate('secondInstallation.copy.when', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</p>
+                <button type="button" class="neos-button" data-toggle="modal" href="#neos-sidekick-key-confirm-reenrol" data-key-form="reenrol">{I18n.translate('healthy.isCopy', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
+            </div>
+            <div @if={props.showReplaceKey} class="neos-sidekick-key-details__action">
+                <p>{I18n.translate('secondInstallation.replaceKey.when', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</p>
+                <button type="button" class="neos-button" data-toggle="modal" href="#neos-sidekick-key-confirm-replace-key" data-key-form="replace-key">{I18n.translate('healthy.replaceKey', null, [], 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant')}</button>
+            </div>
+        </details>
+    `
+}
+
+##
 # A Neos modal confirming one key change. Its button submits the helper form to the action, so
 # the POST carries only the CSRF token, as the form itself did before.
 #
@@ -235,8 +275,8 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement.Confirm) < prototy
     question = ''
     actionUri = ''
     label = ''
-    # primary, warning or danger
-    kind = 'warning'
+    # primary or danger; empty for the plain grey button, so no key change looks like the next step
+    kind = ''
 
     renderer = afx`
         <div class="neos-hide" id={props.id}>
@@ -248,7 +288,7 @@ prototype(NEOSidekick.AiAssistant:BackendModule.KeyManagement.Confirm) < prototy
                     </div>
                     <div class="neos-modal-footer">
                         <a href="#" class="neos-button" data-dismiss="modal">{I18n.translate('Neos.Neos:Main:cancel')}</a>
-                        <button type="submit" form="neos-sidekick-key-post" formaction={props.actionUri} class={'neos-button neos-button-' + props.kind}>{props.label}</button>
+                        <button type="submit" form="neos-sidekick-key-post" formaction={props.actionUri} class={'neos-button' + (props.kind ? ' neos-button-' + props.kind : '')}>{props.label}</button>
                     </div>
                 </div>
             </div>

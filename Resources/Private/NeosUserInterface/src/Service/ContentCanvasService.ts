@@ -283,12 +283,25 @@ export class ContentCanvasService {
     }
 
     private async navigateToDocumentNodePath(rawDocumentNodePath?: string): Promise<void> {
-        const documentNodePath = this.normalizeNodePath(
-            rawDocumentNodePath?.trim().replace(/^show-document-node:\/\//, ''),
-            DOCUMENT_NODE_PATH_PROTOCOL
-        );
+        const rawTarget = rawDocumentNodePath?.trim().replace(/^show-document-node:\/\//, '');
+        const documentNodePath = this.normalizeNodePath(rawTarget, DOCUMENT_NODE_PATH_PROTOCOL);
         if (!documentNodePath) {
             return;
+        }
+
+        // `<uuid>?language=en` opens the same page in other content dimensions; dimensions the
+        // link does not name keep their active value.
+        const requestedDimensions = this.parseRequestedDimensions(rawTarget);
+        if (requestedDimensions.length > 0 && UUID_REGEX.test(documentNodePath)) {
+            const targetDimensions = this.resolveTargetDimensions(requestedDimensions);
+            if (!targetDimensions) {
+                this.addFlashMessage('neosidekick-dimension-link', 'The link points to a language or dimension that is not configured.', 'error');
+                return;
+            }
+            if (!this.equalsActiveDimensions(targetDimensions)) {
+                await this.navigateToDocumentInDimensions(documentNodePath, targetDimensions, requestedDimensions);
+                return;
+            }
         }
 
         const navigationRequest = ++this.documentNavigationRequest;
@@ -338,6 +351,84 @@ export class ContentCanvasService {
         }
         this.store.dispatch(actions.UI.ContentCanvas.setSrc(targetNode.uri));
         this.store.dispatch(actions.CR.Nodes.setDocumentNode(targetNode.contextPath));
+    }
+
+    /**
+     * Resolves the page like the Neos dimension switcher does. Loading its URI into the canvas
+     * makes the guest frame switch the active dimensions, which reloads the document tree.
+     */
+    private async navigateToDocumentInDimensions(identifier: string, targetDimensions: Record<string, string[]>, requestedDimensions: Array<[string, string]>): Promise<void> {
+        const navigationRequest = ++this.documentNavigationRequest;
+        const state = this.store.getState();
+        const currentDocumentNodePath = state?.cr?.nodes?.documentNode;
+        let result: {nodeFound?: boolean; nodeFrontendUri?: string; nodeContextPath?: string} | undefined;
+        try {
+            result = await backend.get().endpoints.getSingleNode(identifier, {
+                dimensions: targetDimensions,
+                workspaceName: state?.cr?.workspaces?.personalWorkspace?.name
+            });
+        } catch {
+            // The Neos backend connector already reported the failed request.
+            return;
+        }
+
+        // A later click or manual page/dimension change supersedes this lookup.
+        if (navigationRequest !== this.documentNavigationRequest ||
+            this.store.getState()?.cr?.nodes?.documentNode !== currentDocumentNodePath) {
+            return;
+        }
+
+        if (!result?.nodeFound || !result.nodeFrontendUri) {
+            const labels = requestedDimensions.map(([dimensionName, value]) => this.presetLabel(dimensionName, value)).join(', ');
+            this.addFlashMessage('neosidekick-dimension-link', `This page does not exist in ${labels} yet.`, 'info');
+            return;
+        }
+
+        this.store.dispatch(actions.UI.ContentCanvas.setSrc(result.nodeFrontendUri));
+        if (result.nodeContextPath) {
+            this.store.dispatch(actions.UI.PageTree.focus(result.nodeContextPath));
+        }
+    }
+
+    private parseRequestedDimensions(rawTarget?: string): Array<[string, string]> {
+        const queryStart = rawTarget?.indexOf('?') ?? -1;
+        if (!rawTarget || queryStart === -1) {
+            return [];
+        }
+        const query = rawTarget.slice(queryStart + 1).split('#')[0];
+        return [...new URLSearchParams(query).entries()].filter(([name, value]) => name !== '' && value !== '');
+    }
+
+    /**
+     * Each named dimension takes the values of the preset of that name, as the Neos dimension
+     * switcher does. Null when a name or value is not configured.
+     */
+    private resolveTargetDimensions(requestedDimensions: Array<[string, string]>): Record<string, string[]> | null {
+        const contentDimensions = this.store.getState()?.cr?.contentDimensions;
+        const targetDimensions: Record<string, string[]> = {...(contentDimensions?.active || {})};
+        for (const [dimensionName, value] of requestedDimensions) {
+            const values = this.findPreset(dimensionName, value)?.values;
+            if (!Array.isArray(values) || values.length === 0) {
+                return null;
+            }
+            targetDimensions[dimensionName] = values;
+        }
+        return targetDimensions;
+    }
+
+    private findPreset(dimensionName: string, value: string): {label?: string; values?: string[]} | undefined {
+        return this.store.getState()?.cr?.contentDimensions?.byName?.[dimensionName]?.presets?.[value];
+    }
+
+    private presetLabel(dimensionName: string, value: string): string {
+        const label = this.findPreset(dimensionName, value)?.label;
+        return label ? this.globalRegistry.get('i18n').translate(label) : value;
+    }
+
+    private equalsActiveDimensions(targetDimensions: Record<string, string[]>): boolean {
+        const activeDimensions = this.store.getState()?.cr?.contentDimensions?.active || {};
+        return Object.keys(targetDimensions).every(dimensionName =>
+            JSON.stringify(targetDimensions[dimensionName]) === JSON.stringify(activeDimensions[dimensionName]));
     }
 
     private async openDocumentReview(documentNodeId?: string, documents?: string[], reviewSessionId?: string): Promise<void> {
@@ -522,23 +613,26 @@ export class ContentCanvasService {
 
         const state = this.store.getState();
         const currentDocumentNodePath = state?.cr?.nodes?.documentNode;
-        const currentDocumentPathWithoutDimensions = currentDocumentNodePath?.split('@')[0];
-        if (!currentDocumentPathWithoutDimensions) {
+        if (!currentDocumentNodePath) {
             return;
         }
 
-        const allNodes = Object.values(state?.cr?.nodes?.byContextPath || {});
+        const nodesByContextPath = state?.cr?.nodes?.byContextPath || {};
         const normalizedIdentifier = contentNodePath.replace(/^\/+/, '');
-        const normalizedContextPath = contentNodePath.startsWith('/') ? contentNodePath : '/' + contentNodePath;
-        const targetNode = allNodes.find((node: any) => {
-            const contextPath = node?.contextPath;
-            const identifier = node?.identifier;
-            const isWithinCurrentDocument = typeof contextPath === 'string' &&
-                contextPath.split('@')[0].startsWith(currentDocumentPathWithoutDimensions + '/');
-            const contextPathMatches = typeof contextPath === 'string' && contextPath.split('@')[0] === normalizedContextPath;
-            const identifierMatches = typeof identifier === 'string' && identifier === normalizedIdentifier;
-            return isWithinCurrentDocument && (contextPathMatches || identifierMatches);
-        }) as any;
+        const isWithinCurrentDocument = (node: any): boolean => {
+            for (let parent = nodesByContextPath[node?.parent]; parent; parent = nodesByContextPath[parent.parent]) {
+                if (parent.contextPath === currentDocumentNodePath) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        // After a dimension switch the store still holds the previous variants; focusing one
+        // of them would make the inspector edit another language than the canvas shows. Their
+        // parent chain leads to the previous document, so it never reaches the open one.
+        const targetNode = Object.values(nodesByContextPath).find((node: any) =>
+            node?.identifier === normalizedIdentifier &&
+            isWithinCurrentDocument(node)) as any;
 
         if (!targetNode?.contextPath) {
             const infoMessage = 'The requested content element cannot be found on the current page. You may have changed the page.';

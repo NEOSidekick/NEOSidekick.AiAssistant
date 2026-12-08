@@ -1032,9 +1032,23 @@ The request body carries the source next to `dimensions`:
 - Parent pages that do not exist in the target dimensions are created the same way; their ids are returned as `createdParentVariants`.
 - A page that is only shown through a dimension fallback gets its own variant, created from the dimension it is shown from: `sourceDimensions` must name that dimension. With `copyContent: true` the content it shows from there gets its own variants too; with `false` that content stays shown through the fallback. A page that already has its own variant is refused.
 - The variant keeps the node aggregate id, so it stays linked to the other language variants.
-- The editor needs the edit right on every node in the dimension it is created from and on the new variant (which takes over the subtree tags of its parent in the target dimensions, or of the fallback it replaces). Otherwise the patch is refused before anything is written.
+- The editor needs the edit right on every node in the dimension it is created from and on the new variant (which takes over the subtree tags of its parent in the target dimensions, or of the fallback it replaces). Otherwise the patch is refused before anything is written, see [Editor Rights and Fixed Nodes](#editor-rights-and-fixed-nodes).
 - `createVariant` cannot be combined with other operations in one request: the new nodes do not exist while the request is validated. Create the variant first, then change it in a following request.
 - Several `createVariant` patches in one request are all checked before the first one is written, so a refused one writes nothing. Each page may be named once, and not after a patch that creates it as a parent page; a parent page that an earlier patch created is not created again.
+
+### Editor Rights and Fixed Nodes
+
+A request does nothing its user could not do in the Neos UI. The content repository checks every patch against the user's node privileges, and a node the user may not read (`ReadNodePrivilege`) does not exist for the request. It checks a move against the moved node only, and the Neos UI keeps some limits only in the browser, so the API refuses these itself, in the validation pre-pass, before anything is written:
+
+| Patch | Refused when |
+|-------|--------------|
+| `moveNode` | The user may not edit the moved node or the new parent (`EditNodePrivilege`): the moved node takes over the subtree tags of its new parent, and creating a node there needs the same right. A reorder inside the same parent counts as a move |
+| `createVariant` | The user may not edit the node it is created from, or the new variant, or a parent page that gets its variant on the way |
+| `moveNode`, `deleteNode` | The node is a site node, or an auto-created child node such as `main` of a page, also as `$<ref>/<childName>`. Its content can still be changed, moved and deleted |
+| `createNode`, `moveNode` | The new parent is the root node above the site nodes, so the node would lie next to a site node and belong to no site |
+| `updateNode` with `"_hidden": true` | The node is an auto-created child node, or a site node or the root node whose node type has no "hidden" option in the Neos inspector. Showing a node again is never refused |
+
+A refusal for a missing right says so and tells the caller not to retry. Sites are no boundary: with the rights, a node can be moved into another site. A node the request creates needs the edit right on its parent to be created, so it is checked when the content repository creates it; moving it into a parent the user may not edit is refused all the same.
 
 ### Content Dimensions and Fallbacks
 
@@ -1266,6 +1280,8 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
   auto-created child node (it is part of its parent's NodeType), moving a node into its own
   subtree, and moving a node under a parent that already has a child of that name — for documents
   that name is the URI path segment
+- It also refuses what the editor could not do in the Neos UI, see
+  [Editor Rights and Fixed Nodes](#editor-rights-and-fixed-nodes)
 - Patches are never reordered
 - Execution is sequential and **not** transactional; a mid-batch execution failure leaves the
   preceding patches applied (`rollbackPerformed: false`)
@@ -1429,6 +1445,7 @@ Data extraction services that provide raw data to the controllers:
 - `Classes/Service/NodePatchService.php` - Applies patches (upfront validation, sequential non-transactional execution)
 - `Classes/Service/PatchValidator.php` - Static pre-pass over a batch: node existence, batch-local references (`ref`, `$<ref>`, `$<ref>/<childName>`), child constraints, properties via the NodeTemplates PropertiesProcessor
 - `Classes/Service/PatchValidation/NodeDescriptor.php` - What the validator knows about a stored or pending anchor (type, parent, constraint semantics)
+- `Classes/Service/NodeWritePermissionGuard.php` - Edit rights a move or a new variant needs beyond what the content repository checks
 
 ### Configuration
 

@@ -2,6 +2,7 @@
 
 namespace NEOSidekick\AiAssistant\Tests\Functional;
 
+use Doctrine\ORM\EntityManagerInterface;
 use GuzzleHttp\Psr7\ServerRequest;
 use Neos\ContentRepository\Core\ContentRepository;
 use Neos\ContentRepository\Core\Dimension\ContentDimensionId;
@@ -42,8 +43,12 @@ use Neos\Media\Domain\Model\Image;
 use Neos\Media\Domain\Repository\AssetRepository;
 use Neos\Neos\Domain\Model\Domain;
 use Neos\Neos\Domain\Model\Site;
+use Neos\Neos\Domain\Model\WorkspaceRole;
+use Neos\Neos\Domain\Model\WorkspaceRoleAssignment;
+use Neos\Neos\Domain\Model\WorkspaceRoleSubject;
 use Neos\Neos\Domain\Repository\DomainRepository;
 use Neos\Neos\Domain\Repository\SiteRepository;
+use Neos\Neos\Domain\Service\WorkspaceService;
 use NEOSidekick\AiAssistant\Infrastructure\ApiFacade;
 use NEOSidekick\AiAssistant\Service\NodeService;
 use NEOSidekick\AiAssistant\Service\NodeVisibility;
@@ -467,6 +472,44 @@ abstract class FunctionalTestCase extends \Neos\Flow\Tests\FunctionalTestCase
         $this->persistenceManager->persistAll();
 
         return $image;
+    }
+
+    /**
+     * Makes every account with the role `Neos.Neos:Editor` a collaborator of the user workspace, so
+     * it may write there. The workspace roles are stored in tables that Neos creates by Doctrine
+     * migrations, which the testable persistence does not run; the definitions are those of the
+     * migrations Version20240425223900 and Version20241212000000 of Neos.Neos.
+     */
+    protected function assignCollaboratorRoleToEditors(): void
+    {
+        $connection = $this->objectManager->get(EntityManagerInterface::class)->getConnection();
+        $connection->executeStatement(
+            'CREATE TABLE IF NOT EXISTS neos_neos_workspace_metadata (content_repository_id VARCHAR(16) NOT NULL, '
+            . 'workspace_name VARCHAR(255) NOT NULL, title VARCHAR(255) NOT NULL, description LONGTEXT NOT NULL, '
+            . 'classification VARCHAR(255) NOT NULL, owner_user_id VARCHAR(255) DEFAULT NULL, '
+            . 'UNIQUE INDEX owner (content_repository_id, owner_user_id), PRIMARY KEY(content_repository_id, workspace_name))'
+        );
+        $connection->executeStatement(
+            'CREATE TABLE IF NOT EXISTS neos_neos_workspace_role (content_repository_id VARCHAR(16) NOT NULL, '
+            . 'workspace_name VARCHAR(255) NOT NULL, subject_type VARCHAR(20) NOT NULL, subject VARCHAR(255) NOT NULL, '
+            . 'role VARCHAR(20) NOT NULL, PRIMARY KEY(content_repository_id, workspace_name, subject_type, subject))'
+        );
+        $this->objectManager->get(WorkspaceService::class)->assignWorkspaceRole(
+            $this->contentRepository->id,
+            WorkspaceName::fromString($this->currentUserWorkspace),
+            WorkspaceRoleAssignment::createForGroup('Neos.Neos:Editor', WorkspaceRole::COLLABORATOR)
+        );
+    }
+
+    protected function unassignCollaboratorRoleFromEditors(): void
+    {
+        $this->securityContext->withoutAuthorizationChecks(function (): void {
+            $this->objectManager->get(WorkspaceService::class)->unassignWorkspaceRole(
+                $this->contentRepository->id,
+                WorkspaceName::fromString($this->currentUserWorkspace),
+                WorkspaceRoleSubject::createForGroup('Neos.Neos:Editor')
+            );
+        });
     }
 
     protected function createControllerContextForDomain(string $domain): ControllerContext

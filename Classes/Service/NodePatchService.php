@@ -43,7 +43,6 @@ use Neos\Media\Domain\Model\Image;
 use Neos\Neos\Domain\Model\Site;
 use Neos\Neos\Domain\Service\NodeTypeNameFactory;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
-use Neos\Neos\Security\Authorization\ContentRepositoryAuthorizationService;
 use NEOSidekick\AiAssistant\Dto\Patch\AbstractPatch;
 use NEOSidekick\AiAssistant\Dto\Patch\CreatedNodeInfo;
 use NEOSidekick\AiAssistant\Dto\Patch\CreateNodePatch;
@@ -105,9 +104,9 @@ class NodePatchService
 
     /**
      * @Flow\Inject
-     * @var ContentRepositoryAuthorizationService
+     * @var NodeWritePermissionGuard
      */
-    protected $contentRepositoryAuthorizationService;
+    protected $nodeWritePermissionGuard;
 
     /**
      * @Flow\Inject
@@ -964,19 +963,19 @@ class NodePatchService
                 $sourceOriginNode = $contentRepository->getContentGraph($nodeToVary->workspaceName)
                     ->getSubgraph($nodeToVary->originDimensionSpacePoint->toDimensionSpacePoint(), VisibilityConstraints::createEmpty())
                     ->findNodeById($nodeToVary->aggregateId);
-                if ($sourceOriginNode === null || !$this->canEdit($sourceOriginNode)) {
-                    throw $fail(sprintf(
-                        'The editor may not edit node "%s" in %s, so its variant cannot be created from there.',
+                if ($sourceOriginNode === null || !$this->nodeWritePermissionGuard->mayEdit($sourceOriginNode)) {
+                    throw $fail(NodeWritePermissionGuard::describeRefusal(sprintf(
+                        'the editor may not edit node "%s" in %s, so its variant cannot be created from there',
                         $nodeToVary->aggregateId->value,
                         $nodeToVary->originDimensionSpacePoint->toJson()
-                    ));
+                    )));
                 }
-                if (isset($tagSources[$position]) && !$this->canEdit($tagSources[$position])) {
-                    throw $fail(sprintf(
-                        'The editor could not edit the variant of node "%s" in %s, so it is not created.',
+                if (isset($tagSources[$position]) && !$this->nodeWritePermissionGuard->mayEdit($tagSources[$position])) {
+                    throw $fail(NodeWritePermissionGuard::describeRefusal(sprintf(
+                        'the editor could not edit the variant of node "%s" in %s, so it is not created',
                         $nodeToVary->aggregateId->value,
                         $targetDimensionSpacePoint->toJson()
-                    ));
+                    )));
                 }
             }
         }
@@ -1004,11 +1003,6 @@ class NodePatchService
         }
 
         return $contentNodes;
-    }
-
-    private function canEdit(Node $node): bool
-    {
-        return $this->contentRepositoryAuthorizationService->getNodePermissions($node, $this->securityContext->getRoles())->edit;
     }
 
     /**

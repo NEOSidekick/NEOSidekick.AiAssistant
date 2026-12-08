@@ -1,7 +1,21 @@
-# Nobody may edit nodes tagged `locked`: the createVariant authorization tests lock a page in one
-# language only.
+# Nobody but the unrestricted testing editor may edit nodes tagged `locked` or read nodes tagged
+# `secret`: the createVariant authorization tests lock a page in one language only, the editor
+# rights tests lock and hide whole pages.
 privilegeTargets:
   'Neos\Neos\Security\Authorization\Privilege\EditNodePrivilege':
     'NEOSidekick.AiAssistant.Testing:EditLockedNodes':
       label: 'Edit nodes tagged "locked"'
       matcher: 'locked'
+  'Neos\Neos\Security\Authorization\Privilege\ReadNodePrivilege':
+    'NEOSidekick.AiAssistant.Testing:ReadSecretNodes':
+      label: 'Read nodes tagged "secret"'
+      matcher: 'secret'
+
+roles:
+  'NEOSidekick.AiAssistant:TestingUnrestrictedEditor':
+    parentRoles: ['Neos.Neos:Editor']
+    privileges:
+      - privilegeTarget: 'NEOSidekick.AiAssistant.Testing:EditLockedNodes'
+        permission: GRANT
+      - privilegeTarget: 'NEOSidekick.AiAssistant.Testing:ReadSecretNodes'
+        permission: GRANT

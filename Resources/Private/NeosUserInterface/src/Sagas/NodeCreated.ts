@@ -14,7 +14,6 @@ export const createWatchNodeCreatedSaga = (globalRegistry: SynchronousMetaRegist
                 }
 
                 const createdNodeContextPath = feedback.payload.contextPath
-                const createdNodePath = createdNodeContextPath.split('@')[0]
 
                 // Get nodesByContextPath in store
                 const state = store.getState()
@@ -24,13 +23,21 @@ export const createWatchNodeCreatedSaga = (globalRegistry: SynchronousMetaRegist
                 const nodeTypesRegistry = globalRegistry.get('@neos-project/neos-ui-contentrepository')
                 const contentService: ContentService = globalRegistry.get('NEOSidekick.AiAssistant').get('contentService')
 
+                const isCreatedNodeOrDescendant = (node: any): boolean => {
+                    for (let current = node; current; current = nodesByContextPath[current.parent]) {
+                        if (current.contextPath === createdNodeContextPath) {
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
                 Object.keys(nodesByContextPath).forEach(nodeContextPath => {
-                    const nodePath = nodeContextPath.split('@')[0]
-                    if (!nodePath.startsWith(createdNodePath)) {
+                    const node = nodesByContextPath[nodeContextPath]
+                    if (!isCreatedNodeOrDescendant(node)) {
                         return;
                     }
 
-                    const node = nodesByContextPath[nodeContextPath]
                     const parentNode = nodesByContextPath[node.parent]
                     const nodeType = nodeTypesRegistry.get(node.nodeType)
 

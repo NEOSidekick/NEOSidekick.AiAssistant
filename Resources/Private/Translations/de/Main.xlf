@@ -50,6 +50,22 @@
                 <source>Can use AiAssistant</source>
                 <target xml:lang="de" state="translated">Darf AiAssistant verwenden</target>
             </trans-unit>
+            <trans-unit id="assistantFrame.loading" xml:space="preserve">
+                <source>The assistant is loading…</source>
+                <target xml:lang="de" state="translated">Der Assistent wird geladen…</target>
+            </trans-unit>
+            <trans-unit id="assistantFrame.slow" xml:space="preserve">
+                <source>This is taking longer than usual…</source>
+                <target xml:lang="de" state="translated">Das dauert länger als üblich…</target>
+            </trans-unit>
+            <trans-unit id="assistantFrame.failed" xml:space="preserve">
+                <source>The assistant could not be loaded.</source>
+                <target xml:lang="de" state="translated">Der Assistent konnte nicht geladen werden.</target>
+            </trans-unit>
+            <trans-unit id="assistantFrame.retry" xml:space="preserve">
+                <source>Try again</source>
+                <target xml:lang="de" state="translated">Erneut versuchen</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

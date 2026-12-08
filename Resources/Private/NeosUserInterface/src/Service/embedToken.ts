@@ -8,8 +8,9 @@
  * exactly the current editor.
  *
  * Two consumption paths:
- *  1. At iframe-src construction, SidekickIFrame fetches one and appends it as
- *     the `embedToken` query param. That token is spent on the first bootstrap;
+ *  1. For the iframe src, SidekickIFrame takes one (prefetched at plugin boot,
+ *     see prefetchEmbedToken) and appends it as the `embedToken` query param.
+ *     That token is spent on the first bootstrap;
  *     the SPA re-reads the frozen src on language switches, so it must never be
  *     treated as fresh afterwards.
  *  2. On demand: the embedded assistant posts
@@ -112,6 +113,55 @@ export const fetchEmbedToken = async (
     } finally {
         clearTimeout(timeoutHandle);
     }
+};
+
+/**
+ * How long a prefetched token may wait for the frame. Far below the token's lifetime
+ * (120 s, AgentTokenService::EMBED_TOKEN_LIFETIME), so a prefetched token that reaches the
+ * frame is never close to expiry; an older one is dropped for a fresh fetch.
+ */
+export const EMBED_TOKEN_PREFETCH_MAX_AGE_MS = 60000;
+
+interface EmbedTokenPrefetch {
+    promise: Promise<string | null>;
+    startedAt: number;
+}
+
+let embedTokenPrefetch: EmbedTokenPrefetch | null = null;
+
+/**
+ * Starts the first-load fetch (path 1) at plugin boot, before the Neos UI has rendered,
+ * so the token is usually there by the time the frame component mounts. Calling it again
+ * while a prefetch is waiting starts no second fetch.
+ */
+export const prefetchEmbedToken = (
+    fetchToken: () => Promise<string | null> = fetchEmbedToken,
+    now: () => number = Date.now
+): void => {
+    if (embedTokenPrefetch !== null) {
+        return;
+    }
+
+    embedTokenPrefetch = {promise: fetchToken(), startedAt: now()};
+};
+
+/**
+ * Hands out the token for one frame load. The prefetched token is given away exactly
+ * once - it is single-use - and only while it is fresh; every other call fetches a new
+ * one. Like fetchEmbedToken it never rejects.
+ */
+export const takeEmbedTokenForFrameLoad = (
+    fetchToken: () => Promise<string | null> = fetchEmbedToken,
+    now: () => number = Date.now
+): Promise<string | null> => {
+    const prefetch = embedTokenPrefetch;
+    embedTokenPrefetch = null;
+
+    if (prefetch !== null && now() - prefetch.startedAt <= EMBED_TOKEN_PREFETCH_MAX_AGE_MS) {
+        return prefetch.promise;
+    }
+
+    return fetchToken();
 };
 
 /**

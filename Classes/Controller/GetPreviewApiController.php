@@ -8,7 +8,10 @@ use JsonException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
 use Neos\Flow\Security\Context;
+use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
+use NEOSidekick\AiAssistant\Service\ContentDimensionResolver;
 use NEOSidekick\AiAssistant\Service\PreviewTokenService;
+use NEOSidekick\AiAssistant\Service\SiteService;
 
 /**
  * JWT-protected endpoint that returns a signed, short-lived preview URL
@@ -38,6 +41,12 @@ class GetPreviewApiController extends ActionController
      * @var PreviewTokenService
      */
     protected $previewTokenService;
+
+    #[Flow\Inject]
+    protected ContentDimensionResolver $contentDimensionResolver;
+
+    #[Flow\Inject]
+    protected SiteService $siteService;
 
     /**
      * @var string[]
@@ -86,6 +95,22 @@ class GetPreviewApiController extends ActionController
             return json_encode([
                 'error' => 'Bad Request',
                 'message' => 'The parameter "dimensions" must be a valid JSON object.',
+            ], JSON_THROW_ON_ERROR);
+        }
+
+        try {
+            $dimensionsArray = $this->contentDimensionResolver->describeDimensionSpacePoint(
+                $this->contentDimensionResolver->resolve(
+                    $dimensionsArray,
+                    'dimensions',
+                    $this->siteService->findSiteOfRequest(null, $this->request->getHttpRequest()->getUri()->getHost())
+                )
+            );
+        } catch (InvalidContentDimensionsException $e) {
+            $this->response->setStatusCode(400);
+            return json_encode([
+                'error' => 'Bad Request',
+                'message' => $e->getMessage(),
             ], JSON_THROW_ON_ERROR);
         }
 

@@ -9,7 +9,6 @@ use Flowpack\NodeTemplates\Domain\NodeCreation\PropertiesProcessor;
 use Flowpack\NodeTemplates\Domain\NodeCreation\ReferencesProcessor;
 use Flowpack\NodeTemplates\Domain\NodeCreation\TransientNode;
 use Neos\ContentRepository\Core\ContentRepository;
-use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Command\CreateNodeAggregateWithNode;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Dto\NodeAggregateIdsByNodePaths;
@@ -41,6 +40,7 @@ use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Security\Context as SecurityContext;
 use Neos\Media\Domain\Model\Asset;
 use Neos\Media\Domain\Model\Image;
+use Neos\Neos\Domain\Model\Site;
 use Neos\Neos\Domain\Service\NodeTypeNameFactory;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
 use Neos\Neos\Security\Authorization\ContentRepositoryAuthorizationService;
@@ -54,6 +54,7 @@ use NEOSidekick\AiAssistant\Dto\Patch\PatchError;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Dto\Patch\RefAnchor;
 use NEOSidekick\AiAssistant\Dto\Patch\UpdateNodePatch;
+use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
 use NEOSidekick\AiAssistant\Exception\PatchFailedException;
 
 /**
@@ -114,6 +115,9 @@ class NodePatchService
      */
     protected $securityContext;
 
+    #[Flow\Inject]
+    protected ContentDimensionResolver $contentDimensionResolver;
+
     /**
      * Nodes created by the batch currently being executed, keyed by the `ref` their createNode patch
      * declared. Anchors (`positionRelativeToNodeId`, `nodeId`, `targetNodeId`) of the form `$<ref>` and
@@ -136,12 +140,13 @@ class NodePatchService
      *
      * @param array<int, array<string, mixed>> $patchesData Raw patch data from API request
      * @param string $workspace The workspace name to apply patches in
-     * @param array<string, array<int, string>> $dimensions Content dimensions
+     * @param array<string, array<int, string>> $dimensions Content dimensions, as the caller named them
      * @param bool $dryRun If true, validate only without applying any changes
      * @param array<string, array<int, string>> $sourceDimensions Content dimensions createVariant patches create their variants from
+     * @param Site|null $site The site of the request, whose default dimension space point fills in dimensions that are not named
      * @return PatchResult
      */
-    public function applyPatches(array $patchesData, string $workspace, array $dimensions, bool $dryRun = false, array $sourceDimensions = []): PatchResult
+    public function applyPatches(array $patchesData, string $workspace, array $dimensions, bool $dryRun = false, array $sourceDimensions = [], ?Site $site = null): PatchResult
     {
         // Parse patches from raw data
         $patches = [];
@@ -157,19 +162,31 @@ class NodePatchService
             }
         }
 
+        // Nothing is written into dimensions the site does not have, or into a language that is
+        // re-translated automatically. Checked here and not in the controller, so it holds for
+        // every caller.
+        try {
+            $dimensionSpacePoint = $this->contentDimensionResolver->resolve($dimensions, 'dimensions', $site);
+            $sourceDimensionSpacePoint = $sourceDimensions === []
+                ? null
+                : $this->contentDimensionResolver->resolve($sourceDimensions, 'sourceDimensions', $site);
+        } catch (InvalidContentDimensionsException $e) {
+            return PatchResult::failure($dryRun, new PatchError($e->getMessage(), 0, 'batch'), false);
+        }
+        $syncPresetWriteRefusal = $this->contentDimensionResolver->findSyncPresetWriteRefusal($dimensionSpacePoint, $site);
+        if ($syncPresetWriteRefusal !== null) {
+            return PatchResult::failure($dryRun, new PatchError($syncPresetWriteRefusal, 0, 'batch'), false);
+        }
+
         // Resolve the content subgraph for the workspace and dimensions
         try {
             $contentRepository = $this->contentRepositoryProvider->getContentRepository();
             // getContentSubgraph() applies no visibility restrictions, matching the
             // former context flags invisibleContentShown/inaccessibleContentShown = true
-            $subgraph = $contentRepository->getContentSubgraph(
-                WorkspaceName::fromString($workspace),
-                $this->dimensionSpacePointFromLegacyDimensions($dimensions)
-            );
-            $this->sourceSubgraph = $sourceDimensions === [] ? null : $contentRepository->getContentSubgraph(
-                WorkspaceName::fromString($workspace),
-                $this->dimensionSpacePointFromLegacyDimensions($sourceDimensions)
-            );
+            $subgraph = $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $dimensionSpacePoint);
+            $this->sourceSubgraph = $sourceDimensionSpacePoint === null
+                ? null
+                : $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $sourceDimensionSpacePoint);
         } catch (\Exception $e) {
             return PatchResult::failure(
                 $dryRun,
@@ -1030,26 +1047,6 @@ class NodePatchService
                 $e
             );
         }
-    }
-
-    /**
-     * Build the DimensionSpacePoint for the legacy dimensions array
-     * (e.g. ['language' => ['de', 'en']]) by using the first value of each dimension,
-     * mirroring the former targetDimensions logic.
-     *
-     * @param array<string, array<int, string>> $dimensions
-     * @return DimensionSpacePoint
-     */
-    private function dimensionSpacePointFromLegacyDimensions(array $dimensions): DimensionSpacePoint
-    {
-        $coordinates = [];
-        foreach ($dimensions as $dimensionName => $dimensionValues) {
-            if (!empty($dimensionValues)) {
-                $coordinates[$dimensionName] = reset($dimensionValues);
-            }
-        }
-
-        return DimensionSpacePoint::fromArray($coordinates);
     }
 
     /**

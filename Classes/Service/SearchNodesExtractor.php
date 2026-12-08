@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace NEOSidekick\AiAssistant\Service;
 
 use Neos\ContentRepository\Core\ContentRepository;
-use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\Projection\ContentGraph\AbsoluteNodePath;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
@@ -18,6 +17,7 @@ use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\Flow\Annotations as Flow;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
+use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
 use NEOSidekick\AiAssistant\Service\Traits\PropertyExtractionTrait;
 
 /**
@@ -47,6 +47,10 @@ class SearchNodesExtractor
 
     #[\Neos\Flow\Annotations\Inject]
     protected \NEOSidekick\AiAssistant\Service\ContentRepositoryProvider $contentRepositoryProvider;
+    #[Flow\Inject]
+    protected ContentDimensionResolver $contentDimensionResolver;
+    #[Flow\Inject]
+    protected SiteService $siteService;
 
     /**
      * Get the list of properties to include in results.
@@ -68,18 +72,26 @@ class SearchNodesExtractor
      *
      * @param string $query The search term or candidate node identifier
      * @param string $workspace Workspace name (default: 'live')
-     * @param array $dimensions Content dimensions
+     * @param array $dimensions Content dimensions as the caller named them; the result reports the ones that were searched
      * @param string|null $nodeTypeFilter Filter by NodeType
      * @param string|null $pathStartingPoint Limit search to nodes under this path
+     * @param string|null $requestHost Host of the incoming request; its site's default dimensions fill in what is not named
      * @return array Search results
+     * @throws InvalidContentDimensionsException When the dimensions are not configured on this site
      */
     public function search(
         string $query,
         string $workspace = 'live',
         array $dimensions = [],
         ?string $nodeTypeFilter = null,
-        ?string $pathStartingPoint = null
+        ?string $pathStartingPoint = null,
+        ?string $requestHost = null
     ): array {
+        $dimensionSpacePoint = $this->contentDimensionResolver->resolve(
+            $dimensions,
+            'dimensions',
+            $this->siteService->findSiteOfRequest(null, $requestHost)
+        );
         $contentRepository = $this->contentRepositoryProvider->getContentRepository();
         $workspaceObject = $contentRepository->findWorkspaceByName(WorkspaceName::fromString($workspace));
         if ($workspaceObject === null) {
@@ -89,7 +101,6 @@ class SearchNodesExtractor
             );
         }
 
-        $dimensionSpacePoint = $this->resolveDimensionSpacePoint($contentRepository, $dimensions);
         $subgraph = $contentRepository->getContentGraph($workspaceObject->workspaceName)
             ->getSubgraph($dimensionSpacePoint, NodeVisibility::excludeDisabledAndRemoved());
 
@@ -129,7 +140,7 @@ class SearchNodesExtractor
         return [
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
             'workspace' => $workspace,
-            'dimensions' => $dimensions,
+            'dimensions' => $this->contentDimensionResolver->describeDimensionSpacePoint($dimensionSpacePoint),
             'query' => $query,
             'nodeTypeFilter' => $nodeTypeFilter,
             'pathStartingPoint' => $pathStartingPoint,
@@ -303,25 +314,5 @@ class SearchNodesExtractor
         } catch (\InvalidArgumentException) {
             return null;
         }
-    }
-
-    /**
-     * Maps the legacy dimensions array (which allowed a list of fallback values per dimension) to a
-     * dimension space point; when no dimensions are given, the most general dimension space point is used.
-     *
-     * @param array<string, mixed> $dimensions
-     */
-    private function resolveDimensionSpacePoint(ContentRepository $contentRepository, array $dimensions): DimensionSpacePoint
-    {
-        $coordinates = [];
-        foreach ($dimensions as $dimensionName => $dimensionValues) {
-            // NOTE (Neos 9 migration decision): legacy dimension arrays carried fallback values; only the primary value is used now
-            $coordinates[$dimensionName] = is_array($dimensionValues) ? (string)reset($dimensionValues) : (string)$dimensionValues;
-        }
-        if ($coordinates !== []) {
-            return DimensionSpacePoint::fromArray($coordinates);
-        }
-        $rootGeneralizations = $contentRepository->getVariationGraph()->getRootGeneralizations();
-        return $rootGeneralizations !== [] ? reset($rootGeneralizations) : DimensionSpacePoint::createWithoutDimensions();
     }
 }

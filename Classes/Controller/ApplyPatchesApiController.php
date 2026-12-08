@@ -8,6 +8,7 @@ use JsonException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
+use NEOSidekick\AiAssistant\Service\SiteService;
 
 /**
  * API controller to apply patches to nodes.
@@ -31,6 +32,9 @@ class ApplyPatchesApiController extends ActionController
 
     #[\Neos\Flow\Annotations\Inject]
     protected \NEOSidekick\AiAssistant\Service\PersonalWorkspaceService $personalWorkspaceService;
+
+    #[Flow\Inject]
+    protected SiteService $siteService;
 
     /**
      * @var string[]
@@ -117,7 +121,8 @@ class ApplyPatchesApiController extends ActionController
             $workspace,
             $dimensions,
             $dryRun,
-            $sourceDimensions
+            $sourceDimensions,
+            $this->siteService->findSiteOfRequest(null, $this->request->getHttpRequest()->getUri()->getHost())
         );
 
         // Set appropriate HTTP status code
@@ -182,8 +187,7 @@ class ApplyPatchesApiController extends ActionController
         }
 
         // Validate dimensions if provided: an object whose values are arrays (e.g. {"language": ["de"]},
-        // not {"language": "de"}). This prevents TypeError in NodePatchService::dimensionSpacePointFromLegacyDimensions()
-        // where reset() is called on the values.
+        // not {"language": "de"}), the shape NodePatchService::applyPatches() is typed for.
         foreach (['dimensions', 'sourceDimensions'] as $field) {
             if (!isset($data[$field])) {
                 continue;

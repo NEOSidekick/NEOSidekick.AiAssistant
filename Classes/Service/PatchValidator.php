@@ -75,6 +75,12 @@ class PatchValidator
     protected $contentRepositoryRegistry;
 
     /**
+     * @Flow\Inject
+     * @var NodeWritePermissionGuard
+     */
+    protected $nodeWritePermissionGuard;
+
+    /**
      * Nodes declared with `ref` by the createNode patches validated so far, keyed by ref.
      *
      * @var array<string, NodeDescriptor>
@@ -401,6 +407,8 @@ class PatchValidator
             }
         }
 
+        $this->refuseParentAboveSiteNodes($actualParent, 'created', $patchIndex, 'createNode', $patch->getPositionRelativeToNodeId());
+
         if ($actualParent->getNodeType() === null) {
             throw new PatchFailedException(
                 sprintf('NodeType "%s" of the parent node is not known to the schema', $actualParent->getStoredNode()?->nodeTypeName->value),
@@ -474,6 +482,19 @@ class PatchValidator
                 $patch->getNodeId()
             );
         }
+        if (($properties['_hidden'] ?? false) && ($node->isRootNode() || $node->isSiteNode()) && $nodeType->getConfiguration('properties._hidden.ui.inspector.group') === null) {
+            throw new PatchFailedException(
+                sprintf(
+                    '%s cannot be hidden: it is a site node or lies above the site nodes, and its node type "%s" has no "hidden" '
+                    . 'option in the Neos inspector, so the editor cannot hide it in the Neos UI either. Hide its pages instead.',
+                    ucfirst($node->getLabel()),
+                    $nodeType->name->value
+                ),
+                $patchIndex,
+                'updateNode',
+                $patch->getNodeId()
+            );
+        }
 
         // Validate properties using PropertiesProcessor
         $this->validateProperties($properties, $nodeType, $patchIndex, 'updateNode', $subgraph);
@@ -499,6 +520,7 @@ class PatchValidator
 
         $this->requireNonRootNode($node, $patchIndex, 'moveNode', $patch->getNodeId(), 'moved');
         $this->requireUntetheredNode($node, $patchIndex, 'moveNode', $patch->getNodeId(), 'moved');
+        $this->refuseSiteNode($node, $patchIndex, 'moveNode', $patch->getNodeId(), 'moved');
 
         // Validate position
         $this->validatePosition($patch->getPosition(), $patchIndex, 'moveNode', $patch->getNodeId());
@@ -518,6 +540,8 @@ class PatchValidator
                 );
             }
         }
+
+        $this->refuseParentAboveSiteNodes($newParentNode, 'moved', $patchIndex, 'moveNode', $patch->getNodeId());
 
         // Unknown node types must fail here like in the create/update validations — a silent
         // skip would defer the failure to CR execution time, mid-batch and without rollback.
@@ -550,11 +574,19 @@ class PatchValidator
 
         $this->requireMoveTargetToBeValid($node, $newParentNode, $moveNodeStrategy, $subgraph, $contentRepository, $patchIndex, $patch->getNodeId());
 
+        // A node the batch creates needs the edit right on its parent to be created, so the editor may edit it
+        $movedStoredNode = $node->getStoredNode();
+        $newParentStoredNode = $newParentNode->getStoredNode();
+        $refusal = ($movedStoredNode === null ? null : $this->nodeWritePermissionGuard->findMoveRefusal($movedStoredNode))
+            ?? ($newParentStoredNode === null ? null : $this->nodeWritePermissionGuard->findMoveIntoRefusal($newParentStoredNode, $node->getLabel()));
+        if ($refusal !== null) {
+            throw new PatchFailedException($refusal, $patchIndex, 'moveNode', $patch->getNodeId());
+        }
+
         // A moved node reports its new parent to later before/after anchors
         if ($node->isPendingNode()) {
             $this->pendingNodes[$node->getRef()] = $node->withParent($newParentNode);
         }
-        $movedStoredNode = $node->getStoredNode();
         if ($movedStoredNode !== null) {
             $this->movedNodeParents[$movedStoredNode->aggregateId->value] = $newParentNode;
             if ($movedStoredNode->name !== null) {
@@ -583,6 +615,7 @@ class PatchValidator
 
         $this->requireNonRootNode($node, $patchIndex, 'deleteNode', $patch->getNodeId(), 'deleted');
         $this->requireUntetheredNode($node, $patchIndex, 'deleteNode', $patch->getNodeId(), 'deleted');
+        $this->refuseSiteNode($node, $patchIndex, 'deleteNode', $patch->getNodeId(), 'deleted');
 
         // A deleted node stops being addressable, and it takes the nodes the batch would create
         // below it with it: later anchors on those refs are undefined
@@ -633,6 +666,56 @@ class PatchValidator
                 ucfirst($node->getLabel()),
                 $verb,
                 $operation === 'moveNode' ? 'Move' : 'Delete'
+            ),
+            $patchIndex,
+            $operation,
+            $anchor
+        );
+    }
+
+    /**
+     * The Neos UI offers neither "delete" nor "cut" for a site node (destructiveOperationsAreDisabledSelector),
+     * while the content repository moves and removes one like any other node.
+     *
+     * @throws PatchFailedException
+     */
+    private function refuseSiteNode(NodeDescriptor $node, int $patchIndex, string $operation, string $anchor, string $verb): void
+    {
+        if (!$node->isSiteNode()) {
+            return;
+        }
+
+        throw new PatchFailedException(
+            sprintf(
+                '%s is a site node, the root page of a site. It cannot be %s, just as in the Neos UI. '
+                . 'Do not retry this change; tell the editor that sites are managed in the Neos site management.',
+                ucfirst($node->getLabel()),
+                $verb
+            ),
+            $patchIndex,
+            $operation,
+            $anchor
+        );
+    }
+
+    /**
+     * What lies directly below the root node is a site node without a site. The Neos UI offers no such
+     * position, while the node type of the root allows every site node type there.
+     *
+     * @param string $verb "created" or "moved", for the message
+     * @throws PatchFailedException
+     */
+    private function refuseParentAboveSiteNodes(NodeDescriptor $parent, string $verb, int $patchIndex, string $operation, string $anchor): void
+    {
+        if (!$parent->isRootNode()) {
+            return;
+        }
+
+        throw new PatchFailedException(
+            sprintf(
+                'Nothing can be %s next to a site node, because it would lie outside of every site. '
+                . 'Use position "into" with the site node or one of its pages.',
+                $verb
             ),
             $patchIndex,
             $operation,

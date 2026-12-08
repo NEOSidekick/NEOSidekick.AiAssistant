@@ -237,6 +237,17 @@ final class NodeDescriptor
         return $this->storedNode !== null && $this->storedNode->classification->isRoot();
     }
 
+    /**
+     * Whether this is the root page of a site: a child of the root node. Pending nodes never are: a
+     * node that would be created next to a site node is refused, so everything a batch creates lies
+     * inside of a site.
+     */
+    public function isSiteNode(): bool
+    {
+        return $this->storedNode !== null
+            && $this->subgraph?->findParentNode($this->storedNode->aggregateId)?->classification->isRoot() === true;
+    }
+
     private function isTethered(): bool
     {
         return $this->storedNode !== null

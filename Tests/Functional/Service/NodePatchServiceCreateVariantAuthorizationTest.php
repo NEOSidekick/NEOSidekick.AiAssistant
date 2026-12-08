@@ -2,7 +2,6 @@
 
 namespace NEOSidekick\AiAssistant\Tests\Functional\Service;
 
-use Doctrine\ORM\EntityManagerInterface;
 use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Command\CreateNodeAggregateWithNode;
 use Neos\ContentRepository\Core\Feature\NodeModification\Dto\PropertyValuesToWrite;
@@ -14,10 +13,6 @@ use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeVariantSelectionStrategy;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
-use Neos\Neos\Domain\Model\WorkspaceRole;
-use Neos\Neos\Domain\Model\WorkspaceRoleAssignment;
-use Neos\Neos\Domain\Model\WorkspaceRoleSubject;
-use Neos\Neos\Domain\Service\WorkspaceService;
 use Neos\Neos\Security\Authorization\ContentRepositoryAuthorizationService;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
@@ -63,12 +58,7 @@ class NodePatchServiceCreateVariantAuthorizationTest extends FunctionalTestCase
     {
         $this->testableSecurityEnabled = false;
         parent::setUp();
-        $this->createWorkspaceRoleTables();
-        $this->objectManager->get(WorkspaceService::class)->assignWorkspaceRole(
-            $this->contentRepository->id,
-            WorkspaceName::fromString($this->currentUserWorkspace),
-            WorkspaceRoleAssignment::createForGroup('Neos.Neos:Editor', WorkspaceRole::COLLABORATOR)
-        );
+        $this->assignCollaboratorRoleToEditors();
         $this->roleAssigned = true;
         $this->testableSecurityEnabled = true;
         $this->setupSecurity();
@@ -78,13 +68,7 @@ class NodePatchServiceCreateVariantAuthorizationTest extends FunctionalTestCase
     public function tearDown(): void
     {
         if ($this->roleAssigned) {
-            $this->securityContext->withoutAuthorizationChecks(function (): void {
-                $this->objectManager->get(WorkspaceService::class)->unassignWorkspaceRole(
-                    $this->contentRepository->id,
-                    WorkspaceName::fromString($this->currentUserWorkspace),
-                    WorkspaceRoleSubject::createForGroup('Neos.Neos:Editor')
-                );
-            });
+            $this->unassignCollaboratorRoleFromEditors();
         }
         parent::tearDown();
     }
@@ -131,7 +115,7 @@ class NodePatchServiceCreateVariantAuthorizationTest extends FunctionalTestCase
         $result = $this->createVariant('page');
 
         $this->assertFalse($result->isSuccess(), json_encode($result));
-        $this->assertStringContainsString('The editor could not edit the variant of node "' . $this->ids['page']->value . '"', $result->getError()->getMessage());
+        $this->assertStringContainsString('the editor could not edit the variant of node "' . $this->ids['page']->value . '"', $result->getError()->getMessage());
         $this->assertNull($this->subgraph($this->currentUserWorkspace, $this->targetLanguage)->findNodeById($this->ids['page']));
     }
 
@@ -154,7 +138,7 @@ class NodePatchServiceCreateVariantAuthorizationTest extends FunctionalTestCase
         $result = $this->createVariant('locked-page');
 
         $this->assertFalse($result->isSuccess(), json_encode($result));
-        $this->assertStringContainsString('The editor may not edit node "' . $this->ids['locked-page']->value . '"', $result->getError()->getMessage());
+        $this->assertStringContainsString('the editor may not edit node "' . $this->ids['locked-page']->value . '"', $result->getError()->getMessage());
         $this->assertNull($this->subgraph($this->currentUserWorkspace, $this->targetLanguage)->findNodeById($this->ids['locked-page']));
     }
 
@@ -193,27 +177,6 @@ class NodePatchServiceCreateVariantAuthorizationTest extends FunctionalTestCase
         ));
 
         return $nodeId;
-    }
-
-    /**
-     * The workspace roles are stored in tables that Neos creates by Doctrine migrations, which the testable
-     * persistence does not run; the definitions are those of the migrations Version20240425223900 and
-     * Version20241212000000 of Neos.Neos.
-     */
-    private function createWorkspaceRoleTables(): void
-    {
-        $connection = $this->objectManager->get(EntityManagerInterface::class)->getConnection();
-        $connection->executeStatement(
-            'CREATE TABLE IF NOT EXISTS neos_neos_workspace_metadata (content_repository_id VARCHAR(16) NOT NULL, '
-            . 'workspace_name VARCHAR(255) NOT NULL, title VARCHAR(255) NOT NULL, description LONGTEXT NOT NULL, '
-            . 'classification VARCHAR(255) NOT NULL, owner_user_id VARCHAR(255) DEFAULT NULL, '
-            . 'UNIQUE INDEX owner (content_repository_id, owner_user_id), PRIMARY KEY(content_repository_id, workspace_name))'
-        );
-        $connection->executeStatement(
-            'CREATE TABLE IF NOT EXISTS neos_neos_workspace_role (content_repository_id VARCHAR(16) NOT NULL, '
-            . 'workspace_name VARCHAR(255) NOT NULL, subject_type VARCHAR(20) NOT NULL, subject VARCHAR(255) NOT NULL, '
-            . 'role VARCHAR(20) NOT NULL, PRIMARY KEY(content_repository_id, workspace_name, subject_type, subject))'
-        );
     }
 
     private function lock(string $nodeName, string $language): void

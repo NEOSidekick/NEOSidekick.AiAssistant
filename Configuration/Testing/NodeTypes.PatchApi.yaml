@@ -68,3 +68,21 @@
       childNodes:
         text:
           type: 'NEOSidekick.AiAssistant.Testing:Text'
+
+# `PageWithIntro` has an auto-created `intro` text next to `main`. A text is allowed in every
+# `main`, so no node type constraint stands between the agent and moving or deleting `intro`.
+'NEOSidekick.AiAssistant.Testing:PageWithIntro':
+  superTypes:
+    'NEOSidekick.AiAssistant.Testing:RestrictedPage': true
+  childNodes:
+    intro:
+      type: 'NEOSidekick.AiAssistant.Testing:Text'
+
+# A site node type whose inspector has no "hidden" option, so the editor cannot hide such a site node.
+'NEOSidekick.AiAssistant.Testing:HomePageWithoutHiddenOption':
+  superTypes:
+    'NEOSidekick.AiAssistant.Testing:HomePage': true
+  properties:
+    _hidden:
+      ui:
+        inspector: ~

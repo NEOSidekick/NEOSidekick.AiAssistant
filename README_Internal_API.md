@@ -911,7 +911,7 @@ Every field named `positionRelativeToNodeId`, `nodeId` or `targetNodeId` accepts
 |-------|------|----------|---------|-------------|
 | `operation` | string | **Yes** | - | Must be `updateNode` |
 | `nodeId` | string | **Yes** | - | UUID or reference of node to update |
-| `properties` | object | **Yes** | - | Properties to set |
+| `properties` | object | **Yes** | - | Properties to set. `"_hidden": true` or `false` hides or shows the node |
 
 #### moveNode
 
@@ -928,6 +928,20 @@ Every field named `positionRelativeToNodeId`, `nodeId` or `targetNodeId` accepts
 |-------|------|----------|---------|-------------|
 | `operation` | string | **Yes** | - | Must be `deleteNode` |
 | `nodeId` | string | **Yes** | - | UUID or reference of node to delete |
+
+### Content Dimensions and Fallbacks
+
+Patches are applied in the dimension space point given by the first value of each of the request's `dimensions`, e.g. `{"language":["de_CH","de"]}` writes in `de_CH`.
+
+A node that the requested dimension only shows through a dimension fallback belongs to the dimension it is shown from. The validation pre-pass refuses the changes that would reach that dimension before anything is written (`rollbackPerformed: false`):
+
+| Patch | Refused when | What to do instead |
+|-------|--------------|--------------------|
+| `updateNode` with properties other than `_hidden`, `moveNode` | The node is only shown through a dimension fallback (it has no variant in the requested dimension): its properties are stored in the dimension it is shown from, and a move takes every variant of the node along | Create the variant in the Neos UI first |
+
+One error names every refused node of the request with its reason, so the request can be resent without them. The error carries the index, operation and node id of the first refused patch.
+
+`deleteNode` and `"_hidden"` change the requested dimension and its specializations only, also for a fallback node: the node stays as it is in the dimension it is shown from. A deleted variant does not let the fallback content show again.
 
 ### Batch-Local References
 

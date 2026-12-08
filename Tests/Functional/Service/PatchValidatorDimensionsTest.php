@@ -81,7 +81,9 @@ class PatchValidatorDimensionsTest extends FunctionalTestCase
         self::assertSame('updateNode', $exception->getOperation());
         self::assertSame(
             sprintf(
-                'Node "%s" is a fallback of dimension %s in the requested dimension %s and cannot be edited. Create the variant in the Neos UI first.',
+                'Not applied, because these changes would affect other content dimensions: "%s" is a dimension fallback shown from %s: '
+                . 'updating its properties or moving it here would change it there as well. To give it its own content in %s, '
+                . 'the editor must create the variant in the Neos UI first. Resend the batch without them.',
                 $this->fallbackPageId,
                 OriginDimensionSpacePoint::fromDimensionSpacePoint($this->dimensionSpacePoint($this->generalization))->toJson(),
                 $this->dimensionSpacePoint($this->specialization)->toJson()

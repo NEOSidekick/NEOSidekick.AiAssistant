@@ -10,6 +10,7 @@ import {
     SidebarLayout,
     sidebarWidthCss,
     snapSidebarWidth,
+    toggleSidebarOpen,
 } from './sidebarLayout';
 
 const WINDOW = 1920;
@@ -77,6 +78,19 @@ describe('resolveDraggedLayout', () => {
 
     it('leaves fullscreen at half of the window when dragged back', () => {
         expect(resolveDraggedLayout(WINDOW * 0.7, WINDOW, 402)).toEqual(open('half'));
+    });
+});
+
+describe('toggleSidebarOpen', () => {
+    it('collapses an open sidebar and opens it again at the width chosen before', () => {
+        expect(toggleSidebarOpen(open(700))).toEqual({open: false, fullscreen: false, width: 700});
+        expect(toggleSidebarOpen({open: false, fullscreen: false, width: 700})).toEqual(open(700));
+    });
+
+    it('collapses from fullscreen to the strip, and opens the strip at the width chosen before', () => {
+        const collapsed = toggleSidebarOpen({open: true, fullscreen: true, width: 482});
+        expect(collapsed).toEqual({open: false, fullscreen: false, width: 482});
+        expect(toggleSidebarOpen(collapsed)).toEqual(open(482));
     });
 });
 

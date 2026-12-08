@@ -31,6 +31,7 @@
   inset: 0;
   z-index: 1;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   container-type: inline-size;
   background: #222;
@@ -47,6 +48,12 @@
   pointer-events: none;
 }
 
+.nsk-boot__panes {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
 .nsk-boot__aside {
   display: none;
   flex: 0 0 260px;
@@ -61,14 +68,25 @@
   flex-direction: column;
 }
 
+/* The assistant's header row: 40 px, with the right 64 px left to the frame buttons laid over it. */
 .nsk-boot__header {
   display: flex;
-  flex: 0 0 56px;
+  flex: 0 0 40px;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  background: #1a1a1a;
-  border-bottom: 1px solid #3f3f3f;
+  gap: 6px;
+  padding: 0 70px 0 4px;
+  background: #222;
+  border-bottom: 1px solid #323232;
+}
+
+.nsk-boot__brand {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .nsk-boot__body {
@@ -133,15 +151,10 @@
 }
 
 .nsk-boot__bone--icon {
+  flex: 0 0 18px;
   width: 18px;
   height: 18px;
-  margin: 0 9px;
-  background: #2c2c2c;
-}
-
-.nsk-boot__bone--title {
-  width: 150px;
-  height: 12px;
+  margin: 0 7px;
   background: #2c2c2c;
 }
 
@@ -230,6 +243,21 @@
   margin-left: auto;
   border-radius: 17px;
   background: #323232;
+}
+
+@container (max-width: 359px) {
+  .nsk-boot__header {
+    gap: 3px;
+    padding: 0 66px 0 2px;
+  }
+
+  .nsk-boot__brand {
+    font-size: 13px;
+  }
+
+  .nsk-boot__bone--icon {
+    margin: 0 5px;
+  }
 }
 
 @container (min-width: 500px) {

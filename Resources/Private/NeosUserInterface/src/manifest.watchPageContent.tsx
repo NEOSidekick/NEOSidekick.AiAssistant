@@ -67,18 +67,27 @@ export default (globalRegistry: object, store: Store, iFrameApiService: IFrameAp
             const currentDocumentNodePath = currentDocumentNode?.contextPath
             const currentWorkspace = resolveCurrentWorkspace(state, currentDocumentNodePath)
             const activeContentDimensions = selectors.CR.ContentDimensions.active(state) || {};
-            // @ts-ignore
-            const relevantNodes = Object.values(state?.cr?.nodes?.byContextPath || {}).filter(node => {
-                const documentRole = nodeTypesRegistry.getRole('document');
-                if (!documentRole) {
-                    throw new Error('Document role is not loaded!');
+            const documentRole = nodeTypesRegistry.getRole('document');
+            if (!documentRole) {
+                throw new Error('Document role is not loaded!');
+            }
+            const documentSubNodeTypes = nodeTypesRegistry.getSubTypesOf(documentRole);
+            const nodesByContextPath = state?.cr?.nodes?.byContextPath || {};
+            const isContentOfCurrentDocument = (node: any): boolean => {
+                for (let parent = nodesByContextPath[node?.parent]; parent; parent = nodesByContextPath[parent.parent]) {
+                    if (parent.contextPath === currentDocumentNodePath) {
+                        return true;
+                    }
+                    if (documentSubNodeTypes.includes(parent.nodeType)) {
+                        return false;
+                    }
                 }
-                const documentSubNodeTypes = nodeTypesRegistry.getSubTypesOf(documentRole);
-                // only get nodes that are children of the current document node
-                return currentDocumentNodePath &&
-                    node.contextPath.indexOf(currentDocumentNodePath.split('@')[0]) === 0 &&
-                    (node.contextPath === currentDocumentNodePath || !documentSubNodeTypes.includes(node.nodeType))
-            })
+                return false;
+            };
+            const relevantNodes = currentDocumentNodePath ? Object.values(nodesByContextPath).filter((node: any) =>
+                node.contextPath === currentDocumentNodePath ||
+                (!documentSubNodeTypes.includes(node.nodeType) && isContentOfCurrentDocument(node))
+            ) : [];
 
             const data = {
                 'url': previewUrl,

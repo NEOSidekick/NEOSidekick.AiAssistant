@@ -29,6 +29,12 @@
 'NEOSidekick.AiAssistant.Testing:ForbiddenContent':
   superTypes:
     'Neos.Neos:Content': true
+# The Neos UI refuses to move a node whose type declares no valid strategy, and so does the PatchValidator.
+'NEOSidekick.AiAssistant.Testing:UnmovableContent':
+  superTypes:
+    'Neos.Neos:Content': true
+  options:
+    moveNodeStrategy: ['scatter']
 'NEOSidekick.AiAssistant.Testing:Container':
   superTypes:
     'Neos.Neos:Content': true

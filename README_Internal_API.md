@@ -937,11 +937,14 @@ A node that the requested dimension only shows through a dimension fallback belo
 
 | Patch | Refused when | What to do instead |
 |-------|--------------|--------------------|
-| `updateNode` with properties other than `_hidden`, `moveNode` | The node is only shown through a dimension fallback (it has no variant in the requested dimension): its properties are stored in the dimension it is shown from, and a move takes every variant of the node along | Create the variant in the Neos UI first |
+| `updateNode` with properties other than `_hidden` | The node is only shown through a dimension fallback (it has no variant in the requested dimension): its properties are stored in the dimension it is shown from | Create the variant in the Neos UI first |
+| `moveNode` of a node whose NodeType moves with `gatherAll` (pages) | The node is only shown through a dimension fallback: the move would take it along in the dimension it is shown from | Create the variant in the Neos UI first |
 
 One error names every refused node of the request with its reason, so the request can be resent without them. The error carries the index, operation and node id of the first refused patch.
 
 `deleteNode` and `"_hidden"` change the requested dimension and its specializations only, also for a fallback node: the node stays as it is in the dimension it is shown from. A deleted variant does not let the fallback content show again.
+
+`moveNode` uses the strategy the NodeType declares in `options.moveNodeStrategy`, like the Neos UI: content (`scatter`) is moved or reordered in the requested dimension only, also a fallback node; a page (`gatherAll`) is moved in every dimension it exists in, so the new parent must exist in all of them. A NodeType without a valid strategy cannot be moved.
 
 ### Batch-Local References
 

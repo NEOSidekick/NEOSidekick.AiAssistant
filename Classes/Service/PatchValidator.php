@@ -13,6 +13,7 @@ use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePointSet;
 use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Dto\NodeAggregateIdsByNodePaths;
+use Neos\ContentRepository\Core\Feature\NodeMove\Dto\RelationDistributionStrategy;
 use Neos\ContentRepository\Core\NodeType\NodeType;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
@@ -152,12 +153,13 @@ class PatchValidator
     /**
      * Refuse the batch when it changes a node that the requested dimension only shows through a
      * dimension fallback in a way that reaches the dimension it is shown from: its properties are
-     * stored there (SetNodeProperties writes to the origin), and a move takes every variant of the
-     * node along. Variant creation and changes to other languages must remain explicit editor
-     * decisions in the Neos UI.
+     * stored there (SetNodeProperties writes to the origin), and a move with the strategy `gatherAll`
+     * takes every variant of the node along. Variant creation and changes to other languages must
+     * remain explicit editor decisions in the Neos UI.
      *
      * Hiding and deleting only change the requested dimension and its specializations
-     * (NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS) and are not refused.
+     * (NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS), a move with another strategy does
+     * not reach a generalization; these are not refused.
      *
      * All such nodes of the batch are named at once, so the batch can be resent without them.
      *
@@ -169,9 +171,8 @@ class PatchValidator
         $refusals = [];
         $firstRefusal = null;
         foreach ($patches as $patchIndex => $patch) {
-            $changesTheOrigin = $patch instanceof MoveNodePatch
-                || ($patch instanceof UpdateNodePatch && $this->withoutInternalProperties($patch->getProperties()) !== []);
-            if (!$changesTheOrigin) {
+            $isPropertyUpdate = $patch instanceof UpdateNodePatch && $this->withoutInternalProperties($patch->getProperties()) !== [];
+            if (!$isPropertyUpdate && !$patch instanceof MoveNodePatch) {
                 continue;
             }
 
@@ -189,6 +190,13 @@ class PatchValidator
             }
             if ($node->originDimensionSpacePoint->toDimensionSpacePoint()->equals($subgraph->getDimensionSpacePoint())) {
                 continue;
+            }
+            if ($patch instanceof MoveNodePatch) {
+                // An unknown type or an invalid strategy is reported by the validation of the patch itself
+                $nodeType = $this->findNodeType($node->nodeTypeName->value, $this->contentRepositoryRegistry->get($subgraph->getContentRepositoryId()));
+                if ($nodeType === null || $this->findMoveNodeStrategy($nodeType) !== RelationDistributionStrategy::STRATEGY_GATHER_ALL) {
+                    continue;
+                }
             }
 
             $refusals[$nodeId] = sprintf(
@@ -479,7 +487,21 @@ class PatchValidator
             );
         }
 
-        $this->requireMoveTargetToBeValid($node, $newParentNode, $subgraph, $contentRepository, $patchIndex, $patch->getNodeId());
+        $moveNodeStrategy = $this->findMoveNodeStrategy($nodeType);
+        if ($moveNodeStrategy === null) {
+            throw new PatchFailedException(
+                sprintf(
+                    'NodeType "%s" of %s has an invalid configuration for option "moveNodeStrategy", so the node cannot be moved.',
+                    $nodeType->name->value,
+                    $node->getLabel()
+                ),
+                $patchIndex,
+                'moveNode',
+                $patch->getNodeId()
+            );
+        }
+
+        $this->requireMoveTargetToBeValid($node, $newParentNode, $moveNodeStrategy, $subgraph, $contentRepository, $patchIndex, $patch->getNodeId());
 
         // A moved node reports its new parent to later before/after anchors
         if ($node->isPendingNode()) {
@@ -574,7 +596,7 @@ class PatchValidator
     /**
      * What the content repository checks for a move besides the child constraints: the target must not
      * be inside the node being moved (requireNodeAggregateToNotBeDescendant()), the new parent must exist
-     * in every dimension the node does, because the move takes all its variants along (STRATEGY_GATHER_ALL,
+     * in every dimension the move takes the node along in (NodeMove::resolveAffectedDimensionSpacePointSet(),
      * requireNodeAggregateToCoverDimensionSpacePoints()), and the node's name must be free under the new
      * parent in every dimension (requireNodeNameToBeUncovered()).
      *
@@ -583,7 +605,7 @@ class PatchValidator
      *
      * @throws PatchFailedException
      */
-    private function requireMoveTargetToBeValid(NodeDescriptor $node, NodeDescriptor $newParent, ContentSubgraphInterface $subgraph, ContentRepository $contentRepository, int $patchIndex, string $anchor): void
+    private function requireMoveTargetToBeValid(NodeDescriptor $node, NodeDescriptor $newParent, RelationDistributionStrategy $moveNodeStrategy, ContentSubgraphInterface $subgraph, ContentRepository $contentRepository, int $patchIndex, string $anchor): void
     {
         for ($ancestor = $newParent; $ancestor !== null; $ancestor = $this->resolveParent($ancestor, $subgraph, $contentRepository)) {
             if (!$this->isSameNode($ancestor, $node)) {
@@ -602,12 +624,18 @@ class PatchValidator
             );
         }
 
-        $uncoveredDimensionSpacePoints = $this->coveredDimensionSpacePoints($node, $subgraph, $contentRepository)
+        $affectedDimensionSpacePoints = match ($moveNodeStrategy) {
+            RelationDistributionStrategy::STRATEGY_SCATTER => new DimensionSpacePointSet([$subgraph->getDimensionSpacePoint()]),
+            RelationDistributionStrategy::STRATEGY_GATHER_SPECIALIZATIONS => $this->coveredDimensionSpacePoints($node, $subgraph, $contentRepository)
+                ->getIntersection($contentRepository->getVariationGraph()->getSpecializationSet($subgraph->getDimensionSpacePoint())),
+            RelationDistributionStrategy::STRATEGY_GATHER_ALL => $this->coveredDimensionSpacePoints($node, $subgraph, $contentRepository),
+        };
+        $uncoveredDimensionSpacePoints = $affectedDimensionSpacePoints
             ->getDifference($this->coveredDimensionSpacePoints($newParent, $subgraph, $contentRepository));
         if (!$uncoveredDimensionSpacePoints->isEmpty()) {
             throw new PatchFailedException(
                 sprintf(
-                    '%s cannot be moved into %s: a move takes every variant of the node along, and the target does not exist in %s. '
+                    '%s cannot be moved into %s: the move takes the variants of the node along, and the target does not exist in %s. '
                     . 'Create the missing variants of the target in the Neos UI first, or choose a target that exists in every dimension the node does.',
                     ucfirst($node->getLabel()),
                     $newParent->getLabel(),
@@ -1113,6 +1141,16 @@ class PatchValidator
                 $nodeId
             );
         }
+    }
+
+    /**
+     * The strategy the Neos UI moves a node of this type with; null when the type declares no valid one.
+     */
+    private function findMoveNodeStrategy(NodeType $nodeType): ?RelationDistributionStrategy
+    {
+        $rawMoveNodeStrategy = $nodeType->getConfiguration('options.moveNodeStrategy');
+
+        return is_string($rawMoveNodeStrategy) ? RelationDistributionStrategy::tryFrom($rawMoveNodeStrategy) : null;
     }
 
     /**

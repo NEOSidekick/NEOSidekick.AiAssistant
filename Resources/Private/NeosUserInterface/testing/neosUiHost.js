@@ -88,6 +88,8 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
         renderAll: () => Object.keys(byPath).map(render),
         treeRequests: [],
         workspaceInfoRequests: 0,
+        /** Nodes the page tree query returns besides the page tree. */
+        extraTreeNodes: [],
         remove(path) {
             byPath = Object.fromEntries(Object.entries(byPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
         },
@@ -124,7 +126,10 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
                         getForTree: usage => {
                             repository.treeRequests.push({contextPaths, args, usage});
                             // Context paths that do not resolve are ignored, as in flowQueryAction.
-                            const nodes = Object.keys(byPath).map(render);
+                            const nodes = [
+                                ...Object.keys(byPath).map(render),
+                                ...repository.extraTreeNodes,
+                            ];
                             let resolve, reject;
                             const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
                             pending.push({nodes, resolve, reject});

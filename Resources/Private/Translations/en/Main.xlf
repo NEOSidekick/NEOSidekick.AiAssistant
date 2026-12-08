@@ -38,6 +38,18 @@
             <trans-unit id="privilege.canUse">
                 <source>Can use AiAssistant</source>
             </trans-unit>
+            <trans-unit id="assistantFrame.loading" xml:space="preserve">
+                <source>The assistant is loading…</source>
+            </trans-unit>
+            <trans-unit id="assistantFrame.slow" xml:space="preserve">
+                <source>This is taking longer than usual…</source>
+            </trans-unit>
+            <trans-unit id="assistantFrame.failed" xml:space="preserve">
+                <source>The assistant could not be loaded.</source>
+            </trans-unit>
+            <trans-unit id="assistantFrame.retry" xml:space="preserve">
+                <source>Try again</source>
+            </trans-unit>
         </body>
     </file>
 </xliff>

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace NEOSidekick\AiAssistant\Tests\Functional\BackendModule;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\ServerRequest;
+use Neos\Flow\I18n\Translator;
 use Neos\Flow\Mvc\Dispatcher;
 use Neos\Flow\Security\Account;
 use Neos\Flow\Security\AccountRepository;
@@ -290,6 +292,7 @@ class KeyManagementModuleTest extends FunctionalTestCase
         $this->stubNeosidekick([
             new Response(422, ['Content-Type' => 'application/json'], $refusal),
             new Response(422, ['Content-Type' => 'application/json'], $refusal),
+            new Response(422, ['Content-Type' => 'application/json'], $refusal),
             $this->confirmedResponse('root-kid-2', 'new-kid'),
         ]);
         $keyPairService = $this->objectManager->get(AgentKeyPairService::class);
@@ -298,15 +301,139 @@ class KeyManagementModuleTest extends FunctionalTestCase
         $output = (string)$this->get('index')->getBody();
 
         self::assertStringContainsString('data-key-pending-banner="true"', $output);
-        self::assertStringContainsString('data-key-form="reenrol"', $output, 'the copy answer is offered');
-        self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol#', $output);
+        self::assertStringContainsString('data-key-form="reenrol"', $this->secondInstallationSection($output), 'the copy answer is offered');
+        self::assertTrue($this->secondInstallationIsOpen($output), 'the copy answer is the way out, so its section is open');
+        self::assertSame($this->text('failure.chainDomainMismatchHintGeneric'), $this->mismatchHint($output), 'NEOSidekick never echoed a label, so the hint names none');
+        self::assertStringNotContainsString('data-key-mismatch-hint', $this->failureBox($output), 'the hint left the failure box');
+        self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol[^"]*" class="neos-button">#', $output, 'the confirm button is a plain one');
+        self::assertStringContainsString($this->escaped($this->text('reenrol.confirmCopy')), $output);
         self::assertStringNotContainsString('data-key-form="replace-key"', $output);
         self::assertStringNotContainsString('data-key-form="relabel"', $output);
+        self::assertStringNotContainsString('neos-button-warning', $output);
+
+        $reloaded = (string)$this->get('index')->getBody();
+
+        self::assertTrue($this->secondInstallationIsOpen($reloaded), 'the pending key is refused again on every render, so the section stays open');
+        self::assertNotSame('', $this->mismatchHint($reloaded));
 
         $this->post('reenrol');
 
         self::assertFalse($keyPairService->hasPendingKeyPair(), 'the waiting successor is gone');
         self::assertNotSame(self::FIXTURE_KID, $keyPairService->getKeyId());
+    }
+
+    /**
+     * A healthy page must not offer a key action as its next step: on a healthy original the
+     * copy answer enrols it anew. Both actions wait behind one collapsed question.
+     */
+    #[Test]
+    public function aHealthyPageShowsOnlyItsStatusAndFoldsTheKeyActionsBehindOneQuestion(): void
+    {
+        $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
+        $this->stubNeosidekick([$this->healthyResponse('https://www.example.com')]);
+
+        $output = (string)$this->get('index')->getBody();
+
+        self::assertStringContainsString('data-key-state="healthy"', $output);
+        self::assertFalse($this->secondInstallationIsOpen($output), 'the question is collapsed');
+        $section = $this->secondInstallationSection($output);
+        self::assertStringContainsString('<summary>' . $this->text('secondInstallation.question', ['www.example.com']) . '</summary>', $section, 'the question names the registered host');
+        self::assertStringContainsString('data-key-form="reenrol"', $section);
+        self::assertStringContainsString('data-key-form="replace-key"', $section);
+        self::assertStringContainsString($this->text('secondInstallation.copy.when'), $section);
+        self::assertStringContainsString($this->text('secondInstallation.replaceKey.when'), $section);
+        self::assertStringNotContainsString('data-key-mismatch-hint', $output);
+        self::assertStringNotContainsString('neos-footer', $output, 'no action sits beside the healthy status');
+        self::assertStringNotContainsString('neos-sidekick-key-intro', $output, 'a healthy page names no causes of problems');
+        self::assertStringNotContainsString('neos-button-warning', $output);
+        self::assertStringNotContainsString('neos-button-primary', $output, 'nothing on a healthy page looks like the next step');
+        self::assertStringContainsString($this->escaped($this->text('reenrol.confirmCopy')), $output);
+        self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol[^"]*" class="neos-button">#', $output);
+        self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=replacekey[^"]*" class="neos-button">#i', $output);
+    }
+
+    #[Test]
+    public function aHealthyPageWithoutARegisteredAddressAsksAboutTheOriginal(): void
+    {
+        $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
+        $this->stubNeosidekick([$this->healthyResponse(null)]);
+
+        $output = (string)$this->get('index')->getBody();
+
+        self::assertStringContainsString('data-key-state="healthy"', $output);
+        self::assertStringContainsString('<summary>' . $this->text('secondInstallation.questionGeneric') . '</summary>', $this->secondInstallationSection($output));
+        self::assertStringNotContainsString('neos-button-warning', $output);
+    }
+
+    /**
+     * The refusal also reaches an original whose page was opened on an address outside the
+     * registered ones, so the hint names the registered host as the other way out.
+     */
+    #[Test]
+    public function theHintOfARefusedPendingChangeNamesTheRegisteredHost(): void
+    {
+        $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
+        $refusal = '{"error":"Signing key rejected.","reason":"chain_domain_mismatch"}';
+        $this->stubNeosidekick([
+            $this->healthyResponse('https://www.example.com'),
+            new Response(422, ['Content-Type' => 'application/json'], $refusal),
+            new Response(422, ['Content-Type' => 'application/json'], $refusal),
+        ]);
+        $this->get('index');
+        $this->post('replaceKey');
+
+        $output = (string)$this->get('index')->getBody();
+
+        self::assertTrue($this->secondInstallationIsOpen($output));
+        self::assertSame($this->text('failure.chainDomainMismatchHint', ['www.example.com']), $this->mismatchHint($output));
+        self::assertStringNotContainsString('neos-button-warning', $output);
+    }
+
+    /**
+     * A key change that only timed out is retried, not refused: an original must not see an open
+     * copy action next to that warning.
+     */
+    #[Test]
+    public function aPendingChangeThatWasNotRefusedKeepsTheCopyAnswerCollapsed(): void
+    {
+        $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
+        $pushRequest = new Request('POST', 'https://api.neosidekick.test');
+        $this->stubNeosidekick([
+            new ConnectException('Connection timed out', $pushRequest),
+            new ConnectException('Connection timed out', $pushRequest),
+        ]);
+        $this->post('replaceKey');
+        self::assertTrue($this->objectManager->get(AgentKeyPairService::class)->hasPendingKeyPair(), 'the successor waits');
+
+        $output = (string)$this->get('index')->getBody();
+
+        self::assertStringContainsString('data-key-state="check_failed"', $output);
+        self::assertStringContainsString('data-key-pending-banner="true"', $output);
+        self::assertStringContainsString('data-key-form="reenrol"', $this->secondInstallationSection($output), 'the copy answer stays reachable');
+        self::assertFalse($this->secondInstallationIsOpen($output));
+        self::assertStringNotContainsString('data-key-mismatch-hint', $output);
+        self::assertStringNotContainsString('neos-button-warning', $output);
+    }
+
+    /**
+     * The one state whose key action is the next step: nothing else helps, so it is the primary
+     * button and its confirmation does not speak of a copy.
+     */
+    #[Test]
+    public function anUnusableKeyOffersANewOneAsThePrimaryAction(): void
+    {
+        $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
+        $this->seedSigningKeyRecord(null, (string)file_get_contents(__DIR__ . '/../../Fixtures/agent-test-rotated-signing-key.pub.pem'));
+        $this->stubNeosidekick([]);
+
+        $output = (string)$this->get('index')->getBody();
+
+        self::assertStringContainsString('data-key-state="needs_new_key"', $output);
+        self::assertStringContainsString($this->escaped($this->text('needsNewKey.confirm')), $output);
+        self::assertStringNotContainsString($this->escaped($this->text('reenrol.confirmCopy')), $output);
+        self::assertMatchesRegularExpression('#formaction="[^"]*%40action%5D=reenrol[^"]*" class="neos-button neos-button-primary">#', $output);
+        self::assertStringNotContainsString('data-key-second-installation', $output);
+        self::assertStringNotContainsString('neos-button-warning', $output);
     }
 
     /**
@@ -328,23 +455,49 @@ class KeyManagementModuleTest extends FunctionalTestCase
         self::assertStringContainsString('href="/neos/administration/sites"', (string)$output, 'answer 1 links to the Neos Sites module, not into this module');
         self::assertMatchesRegularExpression('#<form id="neos-sidekick-key-post" method="POST"[^>]*>\s*<input type="hidden" name="__csrfToken"#', (string)$output, 'the helper form carries the token');
         self::assertMatchesRegularExpression('#<button type="submit" form="neos-sidekick-key-post" formaction="[^"]*%40action%5D=relabel[^"]*"#', (string)$output, 'the move is confirmed in a modal that posts through the helper form');
+        self::assertMatchesRegularExpression('#data-key-answer="2">.*?<button type="button" class="neos-button" data-toggle="modal" href="\#neos-sidekick-key-confirm-reenrol"#s', (string)$output, 'the copy answer is a plain button');
+        self::assertStringContainsString($this->escaped($this->text('reenrol.confirmCopy')), (string)$output);
+        self::assertStringNotContainsString('data-key-second-installation', (string)$output, 'the copy answer is one of the three cards here');
+        self::assertStringContainsString('neos-sidekick-key-intro', (string)$output, 'only a healthy page drops the intro');
+        self::assertStringNotContainsString('neos-button-warning', (string)$output);
     }
 
     /**
-     * NEOSidekick's answer is rendered as text in the status, the answers and the confirmation
-     * dialogs, so markup in it must arrive as text.
+     * NEOSidekick's answer is rendered as text in the status, the answers, the "second
+     * installation" question, its hint and the confirmation dialogs, so markup in it must arrive
+     * as text, escaped once.
      */
     #[Test]
     public function markupInTheRegisteredDomainIsRenderedAsText(): void
     {
         $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
-        $this->stubNeosidekick([$this->registeredResponse('https://www.<nsk-injected>.example.com')]);
+        $refusal = '{"error":"Signing key rejected.","reason":"chain_domain_mismatch"}';
+        $this->stubNeosidekick([
+            $this->registeredResponse('https://www.<nsk-injected>.example.com'),
+            $this->healthyResponse('https://www.<nsk-injected>.example.com'),
+            new Response(422, ['Content-Type' => 'application/json'], $refusal),
+            new Response(422, ['Content-Type' => 'application/json'], $refusal),
+        ]);
 
         $output = (string)$this->get('index')->getBody();
 
         self::assertStringContainsString('data-key-block="host-unknown"', $output);
         self::assertStringNotContainsString('<nsk-injected>', $output);
         self::assertStringContainsString('&lt;nsk-injected&gt;', $output);
+
+        $healthy = (string)$this->get('index')->getBody();
+
+        self::assertStringContainsString('data-key-state="healthy"', $healthy);
+        self::assertMatchesRegularExpression('#<summary>[^<]*&lt;nsk-injected&gt;[^<]*</summary>#', $this->secondInstallationSection($healthy));
+        self::assertStringNotContainsString('<nsk-injected>', $healthy);
+        self::assertStringNotContainsString('&amp;lt;', $healthy, 'escaped once');
+
+        $this->post('replaceKey');
+        $refused = (string)$this->get('index')->getBody();
+
+        self::assertStringContainsString('&lt;nsk-injected&gt;', $this->mismatchHint($refused));
+        self::assertStringNotContainsString('<nsk-injected>', $refused);
+        self::assertStringNotContainsString('&amp;lt;', $refused, 'escaped once');
     }
 
     /**
@@ -533,6 +686,74 @@ class KeyManagementModuleTest extends FunctionalTestCase
             'hosts' => [$registeredDomain],
             'hosts_result' => 'base_host_unknown',
         ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * What NEOSidekick answers a push from an address it knows, the healthy state. Without a
+     * domain it never echoed the label, so the page cannot name the registered host.
+     */
+    private function healthyResponse(?string $registeredDomain): Response
+    {
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode(array_filter([
+            'status' => 'confirmed',
+            'kid' => self::FIXTURE_KID,
+            'fingerprint' => 'AA:BB',
+            'install_root_kid' => 'root-kid-1',
+            'domain' => $registeredDomain,
+            'hosts' => [$registeredDomain ?? 'https://www.example.com'],
+            'hosts_result' => 'accepted',
+        ], static fn ($value): bool => $value !== null), JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * A text of the module in the language the page was just rendered in, so the assertions hold
+     * whatever interface language the distribution configures.
+     *
+     * @param array<int, string> $arguments
+     */
+    private function text(string $id, array $arguments = []): string
+    {
+        return (string)$this->objectManager->get(Translator::class)->translateById($id, $arguments, null, null, 'BackendModule/KeyManagement', 'NEOSidekick.AiAssistant');
+    }
+
+    /**
+     * The folded "second installation" block, tag to tag; the host and the buttons also appear
+     * elsewhere on the page.
+     */
+    /**
+     * As the page escapes text, through Eel's String.htmlSpecialChars: quotes stay as they are.
+     */
+    private function escaped(string $text): string
+    {
+        return htmlspecialchars($text, ENT_NOQUOTES | ENT_HTML401);
+    }
+
+    private function secondInstallationSection(string $output): string
+    {
+        self::assertSame(1, preg_match('#<details[^>]*data-key-second-installation="true"[^>]*>.*?</details>#s', $output, $matches), 'the page offers the "second installation" question');
+
+        return $matches[0];
+    }
+
+    private function secondInstallationIsOpen(string $output): bool
+    {
+        self::assertSame(1, preg_match('#<details[^>]*data-key-second-installation="true"[^>]*>#', $output, $matches));
+
+        return preg_match('#\sopen(=|\s|>)#', $matches[0]) === 1;
+    }
+
+    private function mismatchHint(string $output): string
+    {
+        self::assertSame(1, preg_match('#<p[^>]*data-key-mismatch-hint="true"[^>]*>([^<]*)</p>#', $this->secondInstallationSection($output), $matches), 'the hint sits in the "second installation" block');
+
+        return $matches[1];
+    }
+
+    private function failureBox(string $output): string
+    {
+        self::assertSame(1, preg_match('#<div[^>]*data-key-failure="true"[^>]*>.*?</div>\s*</div>#s', $output, $matches), 'the refused change is reported');
+
+        return $matches[0];
     }
 
     /**

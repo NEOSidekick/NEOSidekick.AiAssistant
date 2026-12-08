@@ -57,8 +57,8 @@
     border-top: 4px solid #00b5ff;
 }
 
-.neos-sidekick-key-answer--warning {
-    border-top-color: #ff8700;
+.neos-sidekick-key-answer--neutral {
+    border-top-color: #5b5b5b;
 }
 
 .neos-sidekick-key-answer--danger {
@@ -100,4 +100,14 @@
     margin: 0 0 16px 0;
     font-family: monospace;
     word-break: break-all;
+}
+
+.neos-sidekick-key-details__hint,
+.neos-sidekick-key-details__action {
+    max-width: 90ch;
+    margin: 16px 0 0 0;
+}
+
+.neos-sidekick-key-details__action p {
+    margin: 0 0 8px 0;
 }

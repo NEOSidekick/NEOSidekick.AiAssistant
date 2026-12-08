@@ -11,65 +11,70 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The consent screen is the only page a Neos editor ever sees from this package, so a translated
- * catalogue that silently lost a unit would show a raw label. Every translated Agent catalogue must
- * therefore carry the full set of ids the English source defines.
+ * The consent screen is the only page a Neos editor ever sees from this package, and the key
+ * management module is where an administrator decides about the installation's key from one
+ * sentence, so a translated catalogue that silently lost a unit would show a raw label there.
+ * Every translated catalogue of the two must therefore carry the full set of ids the English
+ * source defines.
  */
 class TranslationCatalogTest extends TestCase
 {
     private const TRANSLATIONS_PATH = __DIR__ . '/../../../Resources/Private/Translations';
 
     /**
-     * @return array<string, array{0: string}>
+     * @return array<string, array{0: string, 1: string}>
      */
-    public static function translatedLanguageProvider(): array
+    public static function translatedCatalogueProvider(): array
     {
         return [
-            'german' => ['de'],
-            'french' => ['fr'],
+            'Agent, german' => ['Agent', 'de'],
+            'Agent, french' => ['Agent', 'fr'],
+            'Key management, german' => ['BackendModule/KeyManagement', 'de'],
+            'Key management, french' => ['BackendModule/KeyManagement', 'fr'],
         ];
     }
 
     #[Test]
-    #[DataProvider('translatedLanguageProvider')]
-    public function everyTranslatedAgentCatalogueCarriesEveryEnglishTransUnitId(string $language): void
+    #[DataProvider('translatedCatalogueProvider')]
+    public function everyTranslatedCatalogueCarriesEveryEnglishTransUnitId(string $catalogue, string $language): void
     {
-        $expectedIds = $this->readTransUnitIds('en');
-        self::assertNotEmpty($expectedIds, 'the English Agent catalogue is the reference for the consent screen');
+        $expectedIds = $this->readTransUnitIds($catalogue, 'en');
+        self::assertNotEmpty($expectedIds, sprintf('the English %s catalogue is the reference', $catalogue));
 
-        $actualIds = $this->readTransUnitIds($language);
+        $actualIds = $this->readTransUnitIds($catalogue, $language);
 
         self::assertEqualsCanonicalizing(
             $expectedIds,
             $actualIds,
-            sprintf('the %s Agent catalogue must carry exactly the ids of the English one', $language)
+            sprintf('the %s %s catalogue must carry exactly the ids of the English one', $language, $catalogue)
         );
     }
 
     #[Test]
-    #[DataProvider('translatedLanguageProvider')]
-    public function everyTranslatedAgentUnitHasANonEmptyTranslation(string $language): void
+    #[DataProvider('translatedCatalogueProvider')]
+    public function everyTranslatedUnitHasANonEmptyTranslation(string $catalogue, string $language): void
     {
-        foreach ($this->loadTransUnits($language) as $id => $translation) {
-            self::assertNotSame('', trim($translation), sprintf('%s:%s is empty', $language, $id));
+        foreach ($this->loadTransUnits($catalogue, $language) as $id => $translation) {
+            self::assertNotSame('', trim($translation), sprintf('%s %s:%s is empty', $catalogue, $language, $id));
         }
     }
 
     /**
      * The placeholders are positional, so a dropped `{0}` would render a sentence missing the
-     * client name, the editor name or the redirect target.
+     * client name, the editor name, the redirect target or the registered host.
      */
     #[Test]
-    #[DataProvider('translatedLanguageProvider')]
-    public function everyTranslatedAgentUnitKeepsThePlaceholdersOfItsEnglishSource(string $language): void
+    #[DataProvider('translatedCatalogueProvider')]
+    public function everyTranslatedUnitKeepsThePlaceholdersOfItsEnglishSource(string $catalogue, string $language): void
     {
-        $sources = $this->loadTransUnits('en');
+        $sources = $this->loadTransUnits($catalogue, 'en');
 
-        foreach ($this->loadTransUnits($language) as $id => $translation) {
+        foreach ($this->loadTransUnits($catalogue, $language) as $id => $translation) {
+            self::assertArrayHasKey($id, $sources, sprintf('%s %s:%s has no English source', $catalogue, $language, $id));
             self::assertSame(
                 $this->extractPlaceholders($sources[$id]),
                 $this->extractPlaceholders($translation),
-                sprintf('%s:%s must keep the placeholders of the English source', $language, $id)
+                sprintf('%s %s:%s must keep the placeholders of the English source', $catalogue, $language, $id)
             );
         }
     }
@@ -77,9 +82,9 @@ class TranslationCatalogTest extends TestCase
     /**
      * @return array<int, string>
      */
-    private function readTransUnitIds(string $language): array
+    private function readTransUnitIds(string $catalogue, string $language): array
     {
-        return array_keys($this->loadTransUnits($language));
+        return array_keys($this->loadTransUnits($catalogue, $language));
     }
 
     /**
@@ -88,9 +93,9 @@ class TranslationCatalogTest extends TestCase
      *
      * @return array<string, string>
      */
-    private function loadTransUnits(string $language): array
+    private function loadTransUnits(string $catalogue, string $language): array
     {
-        $path = sprintf('%s/%s/Agent.xlf', self::TRANSLATIONS_PATH, $language);
+        $path = sprintf('%s/%s/%s.xlf', self::TRANSLATIONS_PATH, $language, $catalogue);
         self::assertFileExists($path);
 
         $document = new DOMDocument();

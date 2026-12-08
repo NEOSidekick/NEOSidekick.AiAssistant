@@ -138,6 +138,15 @@ export function isSidebarKey(key: string): key is SidebarKey {
 }
 
 /**
+ * The layout after the collapse button: an open sidebar collapses to its strip, also from
+ * fullscreen, and the strip opens it again at the width chosen before. Collapsing leaves
+ * fullscreen, as dragging the edge to the right does; a fullscreen strip would cover the window.
+ */
+export function toggleSidebarOpen(layout: SidebarLayout): SidebarLayout {
+    return {...layout, open: !layout.open, fullscreen: false};
+}
+
+/**
  * The layout after a key press on the focused edge, following the window splitter pattern:
  * the arrows move the edge (left widens), Home and End jump to the narrowest and widest
  * width, Enter collapses an open sidebar and restores a collapsed one. null: nothing changes.

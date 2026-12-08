@@ -4,7 +4,7 @@ import {GlobalRegistry, I18nRegistry} from "@neos-project/neos-ts-interfaces";
 import SidekickIFrame from "./Components/SidekickIFrame/SidekickIFrame";
 import SidebarResizeHandle, {SidebarResizeHandleLabels} from "./Components/SidebarResizeHandle/SidebarResizeHandle";
 import {SidekickFrontendConfiguration} from "./interfaces";
-import {loadSidebarLayout, saveSidebarLayout, SidebarLayout, sidebarWidthCss} from "./Service/sidebarLayout";
+import {loadSidebarLayout, saveSidebarLayout, SidebarLayout, sidebarWidthCss, toggleSidebarOpen} from "./Service/sidebarLayout";
 
 /**
  * Set on the body, so the dialogs Neos renders outside the app wrapper make room for the
@@ -64,30 +64,35 @@ export default (globalRegistry: GlobalRegistry, configuration: SidekickFrontendC
         // A drag changes the layout on every pointer move: the Neos UI must not render again each time.
         const app = React.useMemo(() => <App {...props} />, [props]);
 
-        const fullscreenButton = () => {
+        const fullscreenButton = (className?: string) => {
             if (isOpen) {
-                return <IconButton icon={isFullscreen ? "compress" : "expand"} onClick={() => changeLayout({...layout, fullscreen: !isFullscreen})} />
+                return <IconButton className={className} icon={isFullscreen ? "compress" : "expand"} onClick={() => changeLayout({...layout, fullscreen: !isFullscreen})} />
             }
             return '';
         }
-        const toggleButton = () => {
-            if (!isFullscreen) {
-                return <IconButton icon={isOpen ? "chevron-circle-right" : "chevron-circle-left"} onClick={() => changeLayout({...layout, open: !isOpen})} />
-            }
-            return '';
-        }
+        // Shown in fullscreen too: collapsing from there goes straight to the strip.
+        const toggleButton = (className?: string) =>
+            <IconButton className={className} icon={isOpen ? "chevron-circle-right" : "chevron-circle-left"} onClick={() => changeLayout(toggleSidebarOpen(layout))} />;
 
         return <div className={`neosidekick_appWrapper ${isOpen ? "neosidekick_appWrapper--sidebar-open" : ""}  ${isFullscreen ? "neosidekick_appWrapper--sidebar-fullscreen" : ""}`}>
             {app}
             <div className="neosidekick_sideBar">
-                <SidebarResizeHandle layout={layout} onLayoutChange={changeLayout} labels={resizeLabels}/>
-                <div className="neosidekick_sideBar__title">
-                    <Headline className={`neosidekick_sideBar__title-headline ${isOpen ? "neosidekick_sideBar__title-headline--open" : ""}`}>NEOSidekick</Headline>
-                    <div>
-                        {fullscreenButton()}
-                        {toggleButton()}
+                {isOpen ? (
+                    // The assistant draws the header row inside the frame; only what changes the frame is ours.
+                    // It is laid over the row's right end, where the assistant keeps 64 px free for it.
+                    <div className="neosidekick_sideBar__frameButtons">
+                        {fullscreenButton('neosidekick_sideBar__frameButton')}
+                        {toggleButton('neosidekick_sideBar__frameButton')}
                     </div>
-                </div>
+                ) : (
+                    <div className="neosidekick_sideBar__title">
+                        <Headline className="neosidekick_sideBar__title-headline">NEOSidekick</Headline>
+                        <div>
+                            {toggleButton()}
+                        </div>
+                    </div>
+                )}
+                <SidebarResizeHandle layout={layout} onLayoutChange={changeLayout} labels={resizeLabels}/>
                 <SidekickIFrame className={`neosidekick_sideBar__frame ${isOpen ? "neosidekick_sideBar__frame--open" : ""}`}/>
             </div>
         </div>

@@ -52,4 +52,24 @@ class SiteService
         }
         return $defaultSite;
     }
+
+    /**
+     * The site an agent API request works in: the site with the given node name, else the site
+     * matching the request host (Neos's default site if no domain matches). Null when neither is
+     * given or nothing is found.
+     */
+    public function findSiteOfRequest(?string $siteNodeName, ?string $hostName): ?Site
+    {
+        if ($siteNodeName !== null) {
+            return $this->siteRepository->findOneByNodeName(strtolower($siteNodeName));
+        }
+        if ($hostName === null) {
+            return null;
+        }
+        try {
+            return $this->getSiteByHostName($hostName);
+        } catch (NoSiteException) {
+            return null;
+        }
+    }
 }

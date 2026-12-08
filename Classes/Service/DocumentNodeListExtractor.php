@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace NEOSidekick\AiAssistant\Service;
 
 use Neos\ContentRepository\Core\ContentRepository;
-use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
@@ -19,6 +18,7 @@ use Neos\Flow\Annotations as Flow;
 use Neos\Neos\Domain\Repository\DomainRepository;
 use Neos\Neos\Domain\Repository\SiteRepository;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
+use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
 use NEOSidekick\AiAssistant\Service\Traits\PropertyExtractionTrait;
 use Psr\Log\LoggerInterface;
 
@@ -68,6 +68,12 @@ class DocumentNodeListExtractor
      */
     protected $logger;
 
+    #[Flow\Inject]
+    protected ContentDimensionResolver $contentDimensionResolver;
+
+    #[Flow\Inject]
+    protected SiteService $siteService;
+
     /**
      * Get the list of properties to include.
      *
@@ -82,12 +88,14 @@ class DocumentNodeListExtractor
      * Extract all document nodes for a site.
      *
      * @param string $workspace Workspace name (default: 'live')
-     * @param array $dimensions Content dimensions
+     * @param array $dimensions Content dimensions as the caller named them, completed with the site's default; the result reports the ones the list was read in
      * @param string|null $siteNodeName Site node name (null = the site whose Domain record matches the request host, else Neos's default site)
      * @param string $nodeTypeFilter Filter by NodeType
      * @param int $depth Maximum traversal depth (-1 = unlimited)
      * @param string|null $requestHost Host of the incoming request, used when no site node name is given
+     * @param bool $includeContentDimensions Also describe the content dimensions of this installation, for a caller that has to choose one
      * @return array
+     * @throws InvalidContentDimensionsException When the dimensions are not configured on this site
      */
     public function extract(
         string $workspace = 'live',
@@ -95,8 +103,11 @@ class DocumentNodeListExtractor
         ?string $siteNodeName = null,
         string $nodeTypeFilter = self::DOCUMENT_TYPE,
         int $depth = -1,
-        ?string $requestHost = null
+        ?string $requestHost = null,
+        bool $includeContentDimensions = false
     ): array {
+        $site = $this->siteService->findSiteOfRequest($siteNodeName, $requestHost);
+        $dimensionSpacePoint = $this->contentDimensionResolver->resolve($dimensions, 'dimensions', $site);
         $contentRepository = $this->contentRepositoryProvider->getContentRepository();
         $workspaceObject = $contentRepository->findWorkspaceByName(WorkspaceName::fromString($workspace));
         if ($workspaceObject === null) {
@@ -106,7 +117,6 @@ class DocumentNodeListExtractor
             );
         }
 
-        $dimensionSpacePoint = $this->resolveDimensionSpacePoint($contentRepository, $dimensions);
         // Backend-like reading (Neos 8 parity with invisibleContentShown): disabled documents must
         // stay in the result so the isHidden field carries a signal; only removed nodes are excluded.
         $subgraph = $contentRepository->getContentGraph($workspaceObject->workspaceName)
@@ -142,13 +152,14 @@ class DocumentNodeListExtractor
         return [
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
             'workspace' => $workspace,
-            'dimensions' => $dimensions,
+            'dimensions' => $this->contentDimensionResolver->describeDimensionSpacePoint($dimensionSpacePoint),
             'site' => [
                 'name' => $siteNode->name?->value,
                 'nodeType' => $siteNode->nodeTypeName->value,
                 'identifier' => $siteNode->aggregateId->value,
             ],
             'availableSites' => $this->describeSiteNodes($availableSiteNodes),
+            ...($includeContentDimensions ? ['contentDimensions' => $this->contentDimensionResolver->describeConfiguration($site)] : []),
             'documents' => $documents,
             'documentCount' => count($documents),
         ];
@@ -313,25 +324,5 @@ class DocumentNodeListExtractor
         } catch (\InvalidArgumentException) {
             return null;
         }
-    }
-
-    /**
-     * Maps the legacy dimensions array (which allowed a list of fallback values per dimension) to a
-     * dimension space point; when no dimensions are given, the most general dimension space point is used.
-     *
-     * @param array<string, mixed> $dimensions
-     */
-    private function resolveDimensionSpacePoint(ContentRepository $contentRepository, array $dimensions): DimensionSpacePoint
-    {
-        $coordinates = [];
-        foreach ($dimensions as $dimensionName => $dimensionValues) {
-            // NOTE (Neos 9 migration decision): legacy dimension arrays carried fallback values; only the primary value is used now
-            $coordinates[$dimensionName] = is_array($dimensionValues) ? (string)reset($dimensionValues) : (string)$dimensionValues;
-        }
-        if ($coordinates !== []) {
-            return DimensionSpacePoint::fromArray($coordinates);
-        }
-        $rootGeneralizations = $contentRepository->getVariationGraph()->getRootGeneralizations();
-        return $rootGeneralizations !== [] ? reset($rootGeneralizations) : DimensionSpacePoint::createWithoutDimensions();
     }
 }

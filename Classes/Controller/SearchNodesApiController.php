@@ -128,7 +128,8 @@ class SearchNodesApiController extends ActionController
                 workspace: $workspace,
                 dimensions: $dimensionsArray,
                 nodeTypeFilter: $nodeTypeFilter !== '' ? $nodeTypeFilter : null,
-                pathStartingPoint: $pathStartingPoint !== '' ? $pathStartingPoint : null
+                pathStartingPoint: $pathStartingPoint !== '' ? $pathStartingPoint : null,
+                requestHost: $this->request->getHttpRequest()->getUri()->getHost()
             );
 
             return json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);

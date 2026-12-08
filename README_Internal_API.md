@@ -140,6 +140,23 @@ except Backend Service, require the JWT Bearer token.
 
 ---
 
+## Content Dimensions
+
+`node-tree`, `document-nodes`, `search-nodes`, `getpreview` and `apply-patches` take the content dimensions to work in as `dimensions`: an object with one value per dimension, e.g. `{"language": ["de_CH", "de"]}`; the read endpoints also take a plain string (`{"language": "de_CH"}`). In a list, the first value is the one used; the others are its fallback chain, which the content repository's variation graph defines. Every one of these endpoints resolves the dimensions first (`ContentDimensionResolver`), because the content repository answers dimensions outside its configuration with an empty result or a technical error:
+
+- **A named dimension must have a configured value** (`Neos.ContentRepositoryRegistry.contentRepositories.<id>.contentDimensions`).
+- **A dimension that is not named gets the value of the default dimension space point**, the one the Neos UI opens the site in: the site's `Neos.Neos.sites.<site>.contentDimensions.defaultDimensionSpacePoint` (where Neos puts the Neos 8 dimension `default`), else the most general dimension space point. The site is the one named by `site` (`document-nodes`) or the one of the request host (`node-tree`, `search-nodes`, `getpreview`, `apply-patches`, also for its `sourceDimensions`). A request without `dimensions` works in the default dimension space point.
+- **Everything else is refused**: an unknown dimension, an unknown value, a combination the values' `constraints` forbid, and any `dimensions` on a site without content dimensions. The message names the configured values.
+- **The response names the dimensions that were used** in its `dimensions` field, every value with its fallback chain, e.g. `{"language": ["de_CH", "de"]}`.
+
+The read endpoints answer a refusal with `400` and `{"error": "Bad Request", "message": "…"}`. `apply-patches` answers with its failure body (`422`, `rollbackPerformed: false`, operation `batch`); its `sourceDimensions` are resolved the same way.
+
+**Sync values are read-only.** A dimension value with `options.translationStrategy: sync` (Sitegeist.LostInTranslation) that is not the value of the default dimension space point is re-translated from that value each time a node is published there. `apply-patches` refuses every request into such a value, because the change would be overwritten; the message names the dimensions to change instead.
+
+`document-nodes` returns the configuration with `includeContentDimensions=1`, see below.
+
+---
+
 ## 1. NodeType Schema API
 
 Returns all NodeType definitions with their properties, childNodes, and constraints. Used by the NEOSidekick LLM Agent platform to understand the content structure.
@@ -337,6 +354,7 @@ GET /neosidekick/api/document-nodes
 | `site` | string | No | (site whose Domain record matches the request host, else Neos's default site) | Site node name; an unknown name, or a value that is not a site node name, answers `400` listing the available ones |
 | `nodeTypeFilter` | string | No | `Neos.Neos:Document` | Filter by NodeType |
 | `depth` | int | No | `-1` | Max traversal depth (-1 = unlimited) |
+| `includeContentDimensions` | bool | No | `false` | Also return the content dimension configuration as `contentDimensions` |
 
 ### Example Request
 
@@ -361,7 +379,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
   -H "Accept: application/json"
 ```
 
-> **Note:** For multi-language Neos sites, the `dimensions` parameter is required to resolve content correctly. Without dimensions, the API may not find any sites.
+> **Note:** Without `dimensions`, the list is read in the site's default dimension space point, see [Content Dimensions](#content-dimensions).
 
 ### Response
 
@@ -426,8 +444,29 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 | `dimensions` | object | Dimension values used |
 | `site` | object | Site information |
 | `availableSites` | array | Every site of the installation as `{nodeName, name}`, in tree order |
+| `contentDimensions` | object | Only with `includeContentDimensions=1`: the configured dimensions, see below. Empty on a site without content dimensions |
 | `documents` | array | List of document nodes |
 | `documentCount` | int | Total documents returned |
+
+#### Content Dimensions Object
+
+One entry per dimension, with the labels the editor sees in the dimension switcher. Neos 9 has no presets: like the Neos UI, the API describes every dimension value as one preset, keyed by the value. `defaultPreset` is the value of the site's default dimension space point:
+
+```json
+{
+  "language": {
+    "label": "Language",
+    "defaultPreset": "de",
+    "presets": {
+      "de": {"label": "Deutsch", "values": ["de"], "sync": false},
+      "de_CH": {"label": "Deutsch (Schweiz)", "values": ["de_CH", "de"], "sync": false},
+      "fr": {"label": "Français", "values": ["fr"], "sync": true, "constraints": {"country": {"at": false}}}
+    }
+  }
+}
+```
+
+`values` is the value with its fallback chain, to send as `dimensions`. `sync` marks a value `apply-patches` refuses to write into. `constraints` is present when the value restricts the values of another dimension (`{<dimension>: {<value or "*">: allowed}}`).
 
 #### Document Object
 
@@ -961,7 +1000,7 @@ The request body carries the source next to `dimensions`:
 
 ### Content Dimensions and Fallbacks
 
-Patches are applied in the dimension space point given by the first value of each of the request's `dimensions`, e.g. `{"language":["de_CH","de"]}` writes in `de_CH`.
+Patches are applied in the request's `dimensions`, resolved as described under [Content Dimensions](#content-dimensions): the first value of each dimension is where content is written, e.g. `{"language":["de_CH","de"]}` writes in `de_CH`. Dimensions the site does not have and sync values are refused before anything is written.
 
 A node that the requested dimension only shows through a dimension fallback belongs to the dimension it is shown from. The validation pre-pass refuses the changes that would reach that dimension before anything is written (`rollbackPerformed: false`):
 
@@ -1245,11 +1284,11 @@ Dimensions are passed as URL-encoded JSON strings:
 ?dimensions={"language":["en"],"country":["us"]}
 ```
 
-**Important:** For multi-language Neos installations, dimensions are required to resolve content correctly. The dimension structure must match your Neos content dimension configuration.
+Without `dimensions`, the default dimension space point is used; see [Content Dimensions](#content-dimensions) for what is accepted.
 
 Common dimension formats:
-- Single language: `{"language":["de"]}`
-- Multiple fallbacks: `{"language":["de","en"]}`
+- Single language: `{"language":["de"]}` (read endpoints also `{"language":"de"}`)
+- With its fallback chain: `{"language":["de_CH","de"]}` (only the first value is used)
 - Multiple dimensions: `{"language":["de"],"country":["at"]}`
 
 ### Workspace Names

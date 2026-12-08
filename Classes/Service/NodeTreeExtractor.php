@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace NEOSidekick\AiAssistant\Service;
 
-use Neos\ContentRepository\Core\ContentRepository;
-use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\NodeType\NodeType;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
@@ -16,6 +14,7 @@ use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\Flow\Annotations as Flow;
 use Neos\Media\Domain\Model\Asset;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
+use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
 
 /**
  * Service to extract raw node tree data from Neos.
@@ -45,24 +44,32 @@ class NodeTreeExtractor
     protected \Neos\ContentRepositoryRegistry\ContentRepositoryRegistry $contentRepositoryRegistry;
     #[\Neos\Flow\Annotations\Inject]
     protected \NEOSidekick\AiAssistant\Service\ContentRepositoryProvider $contentRepositoryProvider;
+    #[Flow\Inject]
+    protected ContentDimensionResolver $contentDimensionResolver;
+    #[Flow\Inject]
+    protected SiteService $siteService;
 
     /**
      * Extract the node tree starting from a given node.
      *
      * @param string $nodeId The node aggregate identifier to start from
      * @param string $workspace The workspace name
-     * @param array $dimensions The dimension values (e.g., ['language' => ['de']])
+     * @param array $dimensions The dimension values as the caller named them (e.g., ['language' => ['de']])
      * @param int|null $maxDepth Maximum depth for tree extraction (null uses default, prevents stack overflow)
-     * @return array{generatedAt: string, workspace: string, dimensions: array, rootNode: array}
+     * @param string|null $requestHost Host of the incoming request; its site's default dimensions fill in what is not named
+     * @return array{generatedAt: string, workspace: string, dimensions: array, rootNode: array} `dimensions` are the ones the tree was read in
      * @throws \InvalidArgumentException When node is not found
+     * @throws InvalidContentDimensionsException When the dimensions are not configured on this site
      */
-    public function extract(string $nodeId, string $workspace, array $dimensions, ?int $maxDepth = null): array
+    public function extract(string $nodeId, string $workspace, array $dimensions, ?int $maxDepth = null, ?string $requestHost = null): array
     {
-        $contentRepository = $this->contentRepositoryProvider->getContentRepository();
-        $subgraph = $contentRepository->getContentSubgraph(
-            WorkspaceName::fromString($workspace),
-            $this->resolveDimensionSpacePoint($contentRepository, $dimensions)
+        $dimensionSpacePoint = $this->contentDimensionResolver->resolve(
+            $dimensions,
+            'dimensions',
+            $this->siteService->findSiteOfRequest(null, $requestHost)
         );
+        $contentRepository = $this->contentRepositoryProvider->getContentRepository();
+        $subgraph = $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $dimensionSpacePoint);
         $node = $subgraph->findNodeById(NodeAggregateId::fromString($nodeId));
 
         if ($node === null) {
@@ -77,50 +84,9 @@ class NodeTreeExtractor
         return [
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
             'workspace' => $workspace,
-            'dimensions' => $dimensions,
+            'dimensions' => $this->contentDimensionResolver->describeDimensionSpacePoint($dimensionSpacePoint),
             'rootNode' => $this->extractNode($node, 0, $effectiveMaxDepth),
         ];
-    }
-
-    /**
-     * Convert a dimensions array in the legacy context format
-     * (['language' => ['de', 'en']] with fallback chains) into
-     * DimensionSpacePoint coordinates (one value per dimension, the first of
-     * each fallback chain); plain scalar values are accepted as-is.
-     *
-     * @param array<string, mixed> $dimensions
-     * @return array<string, string>
-     */
-    private function dimensionCoordinatesFromDimensionsArray(array $dimensions): array
-    {
-        $coordinates = [];
-        foreach ($dimensions as $dimensionName => $dimensionValues) {
-            if (is_array($dimensionValues)) {
-                $firstValue = reset($dimensionValues);
-                if (is_string($firstValue)) {
-                    $coordinates[$dimensionName] = $firstValue;
-                }
-            } elseif (is_string($dimensionValues)) {
-                $coordinates[$dimensionName] = $dimensionValues;
-            }
-        }
-
-        return $coordinates;
-    }
-
-    /**
-     * The controller defaults to no dimensions; on a dimensioned content repository an empty
-     * dimension space point matches nothing, so fall back to the most general dimension space
-     * point — same pattern as {@see DocumentNodeListExtractor} and {@see SearchNodesExtractor}.
-     */
-    private function resolveDimensionSpacePoint(ContentRepository $contentRepository, array $dimensions): DimensionSpacePoint
-    {
-        $coordinates = $this->dimensionCoordinatesFromDimensionsArray($dimensions);
-        if ($coordinates !== []) {
-            return DimensionSpacePoint::fromArray($coordinates);
-        }
-        $rootGeneralizations = $contentRepository->getVariationGraph()->getRootGeneralizations();
-        return $rootGeneralizations !== [] ? reset($rootGeneralizations) : DimensionSpacePoint::createWithoutDimensions();
     }
 
     /**

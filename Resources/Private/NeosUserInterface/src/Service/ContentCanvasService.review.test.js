@@ -1,0 +1,263 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'vitest';
+import {transformSync} from 'esbuild';
+
+const serviceCode = transformSync(readFileSync(new URL('./ContentCanvasService.ts', import.meta.url), 'utf8'), {
+    loader: 'ts', format: 'cjs', target: 'es2020'
+}).code;
+const identifier = 'cfd828ae-4540-4ad1-852f-36a2a2324fde';
+const aboutIdentifier = '7a1d2e3f-4b5c-4d6e-8f9a-0b1c2d3e4f5a';
+const siteIdentifier = 'a0b1c2d3-0000-4000-8000-000000000001';
+const nodeAddress = (aggregateId, dimensionSpacePoint = {language: 'de', country: 'at'}, workspaceName = 'user-editor') => JSON.stringify({
+    contentRepositoryId: 'default', workspaceName, dimensionSpacePoint, aggregateId
+});
+const currentPath = nodeAddress(siteIdentifier);
+const page = {
+    identifier,
+    nodeType: 'Example:Page',
+    contextPath: nodeAddress(identifier)
+};
+const contactPath = '/<Neos.Neos:Sites>/example/contact';
+
+function setup({cached = [], response = [page], blocked = false, documentPath = currentPath, failure = false} = {}) {
+    const events = [];
+    const queries = [];
+    const destinations = [];
+    const opened = [];
+    const listeners = [];
+    const popup = {opener: {}, closed: false, close() { this.closed = true; }, location: {replace: url => destinations.push(url)}};
+    const fakeWindow = {
+        location: {href: 'https://backend.example/cms/neos/content?node=current'},
+        open: (...args) => {
+            opened.push(args);
+            if (blocked) return null;
+            if (args[0] !== 'about:blank') destinations.push(args[0]);
+            return popup;
+        },
+        addEventListener: (...args) => listeners.push(args)
+    };
+    const backend = {get: () => ({q: context => ({find: selector => ({get: async () => {
+        queries.push({context, selector});
+        if (failure) throw new Error('lookup failed');
+        return typeof response === 'function' ? response(selector) : response;
+    }})})})};
+    const module = {exports: {}};
+    new Function('require', 'module', 'exports', 'window', serviceCode)(name => {
+        if (name === '@neos-project/neos-ui-redux-store') return {actions: {UI: {FlashMessages: {add: (...args) => args}}}};
+        if (name === '@neos-project/neos-ui-backend-connector') return backend;
+        throw new Error(`Unexpected runtime dependency: ${name}`);
+    }, module, module.exports, fakeWindow);
+    let handler;
+    let activePath = documentPath;
+    new module.exports.ContentCanvasService(
+        {get: name => name === 'i18n'
+            ? {translate: (_key, fallback) => fallback}
+            : {getRole: () => 'Neos.Neos:Document', getSubTypesOf: () => ['Example:Page']}},
+        {getState: () => ({cr: {nodes: {
+            documentNode: activePath,
+            siteNode: currentPath,
+            byContextPath: Object.fromEntries(cached.map(n => [n.contextPath, n]))
+        }}}), dispatch: event => events.push(event)},
+        {listenToMessages: fn => {handler = fn;}}
+    );
+    return {
+        popup, opened, events, queries, destinations, listeners,
+        changePage: path => {activePath = path;},
+        async click(id = identifier) {
+            handler({data: {eventName: 'review-document-node', data: {documentNodeId: id}}});
+            await new Promise(resolve => setImmediate(resolve));
+        },
+        async clickDocuments(documents) {
+            handler({data: {eventName: 'review-document-node', data: {documents}}});
+            await new Promise(resolve => setImmediate(resolve));
+        }
+    };
+}
+
+function assertReview(fixture, documents) {
+    assert.equal(fixture.destinations.length, 1);
+    const url = new URL(fixture.destinations[0]);
+    assert.equal(url.origin, 'https://backend.example');
+    assert.equal(url.pathname, '/cms/neos/management/workspace-review');
+    assert.deepEqual([...url.searchParams], [
+        ['moduleArguments[@action]', 'show'],
+        ['moduleArguments[workspace]', 'user-editor'],
+        ...documents.map(document => ['moduleArguments[documents][]', document])
+    ]);
+    assert.equal(fixture.popup.opener, null);
+    assert.equal(fixture.opened[0][2], 'popup,width=1200,height=900');
+    assert.equal(fixture.listeners[0][0], 'focus');
+    assert.deepEqual(fixture.listeners[0][2], {once: true});
+    assert.deepEqual(fixture.events, []);
+}
+
+test('opens the cached page review in a separate window with the exact workspace and dimensions', async () => {
+    const fixture = setup({cached: [page]});
+    await fixture.click();
+    assertReview(fixture, [page.contextPath]);
+    assert.match(new URL(fixture.destinations[0]).search, /%7B%22contentRepositoryId%22/);
+    assert.deepEqual(fixture.queries, []);
+});
+
+test('keeps several pages and languages independent of the active language', async () => {
+    const fixture = setup({documentPath: nodeAddress(siteIdentifier, {language: 'fr', country: 'ch'})});
+    await fixture.clickDocuments([
+        nodeAddress(identifier, {language: 'de', country: 'at'}, 'user-author'),
+        nodeAddress(identifier, {language: 'en', country: 'at'}, 'user-author'),
+        aboutIdentifier,
+        aboutIdentifier,
+    ]);
+    assertReview(fixture, [
+        nodeAddress(identifier, {language: 'de', country: 'at'}),
+        nodeAddress(identifier, {language: 'en', country: 'at'}),
+        aboutIdentifier,
+    ]);
+    assert.equal(fixture.opened[0][0], fixture.destinations[0]);
+    assert.deepEqual(fixture.queries, []);
+});
+
+test('all-dimension review keeps the page id without inserting the current language', async () => {
+    const fixture = setup();
+    await fixture.clickDocuments([identifier]);
+    assertReview(fixture, [identifier]);
+});
+
+test('accepts the node address of a website without content dimensions', async () => {
+    const withoutDimensions = aggregateId => `{"contentRepositoryId":"default","workspaceName":"user-editor","dimensionSpacePoint":[],"aggregateId":"${aggregateId}"}`;
+    const fixture = setup({documentPath: withoutDimensions(siteIdentifier)});
+    await fixture.clickDocuments([withoutDimensions(identifier)]);
+    assertReview(fixture, [nodeAddress(identifier, {})]);
+});
+
+test('resolves node paths of the agent to the page id, and Neos 8 context paths to a node address', async () => {
+    const about = {identifier: aboutIdentifier, nodeType: 'Example:Page', contextPath: nodeAddress(aboutIdentifier)};
+    const fixture = setup({response: selector => selector === contactPath ? [page] : [about]});
+    await fixture.clickDocuments([
+        contactPath + '@user-author;language=en_US,en&country=at',
+        '/sites/example/contact@user-author;language=de&country=at',
+        '/sites/example/about',
+        aboutIdentifier,
+    ]);
+    assert.equal(fixture.opened[0][0], 'about:blank');
+    assertReview(fixture, [
+        nodeAddress(identifier, {language: 'en_US', country: 'at'}),
+        nodeAddress(identifier, {language: 'de', country: 'at'}),
+        aboutIdentifier,
+    ]);
+    assert.deepEqual(fixture.queries, [
+        {context: nodeAddress(siteIdentifier, {language: 'en_US', country: 'at'}), selector: contactPath},
+        {context: nodeAddress(siteIdentifier, {language: 'de', country: 'at'}), selector: contactPath},
+        {context: currentPath, selector: '/<Neos.Neos:Sites>/example/about'},
+    ]);
+});
+
+for (const [label, response] of [
+    ['missing page', []],
+    ['content element', [{...page, nodeType: 'Example:Text'}]],
+]) {
+    test(`never opens a review when a node path leads to a ${label}`, async () => {
+        const fixture = setup({response});
+        await fixture.clickDocuments([identifier, contactPath]);
+        assert.deepEqual(fixture.destinations, []);
+        assert.equal(fixture.popup.closed, true);
+        assert.equal(fixture.events.length, 1);
+    });
+}
+
+test('rejects malformed lists and incomplete dimension contexts as a whole', async () => {
+    for (const documents of [
+        [], null, 'not-an-array', [null],
+        [identifier, 'https://evil.example'],
+        [identifier.toUpperCase()],
+        [identifier + ',' + aboutIdentifier],
+        ['{"aggregateId":"' + identifier + '"}'],
+        [nodeAddress(identifier).replace('"default"', '"other"')],
+        [nodeAddress(identifier, {language: ['de', 'en']})],
+        [nodeAddress(identifier, {language: ''})],
+        [nodeAddress('../other')],
+        [nodeAddress(identifier) + 'x'],
+        ['/sites/example@user-editor'],
+        ['/sites/example@user-editor;'],
+        ['/sites/example@user-editor;language='],
+        ['/sites/example@user-editor;language=de,'],
+        ['/sites/example@user-editor;language=de&language=en'],
+        ['/sites/example@user-editor;language=de&country='],
+        ['/sites/example/../other'],
+        ['/sites'],
+        ['/other/example'],
+    ]) {
+        const fixture = setup();
+        await fixture.clickDocuments(documents);
+        assert.deepEqual(fixture.opened, [], JSON.stringify(documents));
+        assert.equal(fixture.events.length, 1);
+    }
+});
+
+test('explicit selections cannot open reviews from the live workspace', async () => {
+    const fixture = setup({documentPath: nodeAddress(siteIdentifier, {language: 'de'}, 'live')});
+    await fixture.clickDocuments([identifier]);
+    assert.deepEqual(fixture.opened, []);
+});
+
+test('resolves an uncached page using its id in the current workspace and dimensions', async () => {
+    const fixture = setup({cached: [{...page, contextPath: nodeAddress(identifier, {language: 'en'}, 'live')}]});
+    await fixture.click();
+    assertReview(fixture, [page.contextPath]);
+    assert.deepEqual(fixture.queries, [{context: currentPath, selector: '#' + identifier}]);
+});
+
+for (const [label, response] of [
+    ['missing page', []],
+    ['content element', [{...page, nodeType: 'Example:Text'}]],
+    ['other language', [{...page, contextPath: nodeAddress(identifier, {language: 'en', country: 'at'})}]],
+    ['other workspace', [{...page, contextPath: nodeAddress(identifier, undefined, 'live')}]],
+    ['different page', [{...page, identifier: 'other'}]]
+]) {
+    test(`never opens an unfiltered workspace review for a ${label}`, async () => {
+        const fixture = setup({response});
+        await fixture.click();
+        assert.deepEqual(fixture.destinations, []);
+        assert.equal(fixture.popup.closed, true);
+        assert.equal(fixture.events.length, 1);
+    });
+}
+
+test('closes the placeholder and reports a failed lookup', async () => {
+    const fixture = setup({failure: true});
+    await fixture.click();
+    assert.equal(fixture.popup.closed, true);
+    assert.deepEqual(fixture.destinations, []);
+});
+
+test('opens the placeholder before waiting and cancels if the active page changes', async () => {
+    let resolve;
+    const response = new Promise(done => {resolve = done;});
+    const fixture = setup({response});
+    await fixture.click();
+    assert.equal(fixture.opened.length, 1);
+    assert.deepEqual(fixture.destinations, []);
+    fixture.changePage(nodeAddress(siteIdentifier, {language: 'de'}, 'other-workspace'));
+    resolve([page]);
+    await new Promise(done => setImmediate(done));
+    assert.equal(fixture.popup.closed, true);
+    assert.deepEqual(fixture.destinations, []);
+});
+
+test('reports blocked popups without performing a lookup', async () => {
+    const fixture = setup({blocked: true});
+    await fixture.click();
+    assert.equal(fixture.events.length, 1);
+    assert.deepEqual(fixture.queries, []);
+});
+
+test('rejects non-UUID links and the live workspace before opening a window', async () => {
+    for (const id of ['https://evil.example', '/sites/example/contact', '', null]) {
+        const fixture = setup();
+        await fixture.click(id);
+        assert.deepEqual(fixture.opened, []);
+    }
+    const fixture = setup({documentPath: nodeAddress(siteIdentifier, {language: 'de'}, 'live')});
+    await fixture.click();
+    assert.deepEqual(fixture.opened, []);
+});

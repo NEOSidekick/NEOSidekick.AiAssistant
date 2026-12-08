@@ -10,6 +10,19 @@ import {ServerStreamMessage} from "../interfaces";
 const DOCUMENT_NODE_PATH_PROTOCOL = 'document-node-path://';
 const CONTENT_NODE_PATH_PROTOCOL = 'content-node-path://';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const AGGREGATE_ID_REGEX = /^[a-z0-9-]{1,64}$/;
+
+interface NodeAddress {
+    contentRepositoryId: string;
+    workspaceName: string;
+    dimensionSpacePoint: Record<string, string>;
+    aggregateId: string;
+}
+
+interface ReviewDocumentPath {
+    path: string;
+    dimensionSpacePoint: Record<string, string> | null;
+}
 
 export const createContentCanvasService = (globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService): ContentCanvasService => {
     return new ContentCanvasService(globalRegistry, store, iFrameApiService);
@@ -125,6 +138,9 @@ export class ContentCanvasService {
                 break;
             case 'show-content-node':
                 this.focusContentNodePath(message?.data?.data?.contentNodeId || message?.data?.data?.href);
+                break;
+            case 'review-document-node':
+                this.openDocumentReview(message?.data?.data?.documentNodeId, message?.data?.data?.documents);
                 break;
             case 'get-content-tree':
             case 'neosidekick-silent-authorize':
@@ -253,6 +269,175 @@ export class ContentCanvasService {
         }
         this.store.dispatch(actions.UI.ContentCanvas.setSrc(targetNode.uri));
         this.store.dispatch(actions.CR.Nodes.setDocumentNode(targetNode.contextPath));
+    }
+
+    private async openDocumentReview(documentNodeId?: string, documents?: string[]): Promise<void> {
+        const nodesState = this.store.getState()?.cr?.nodes;
+        const currentDocumentNodePath = nodesState?.documentNode;
+        const currentAddress = this.parseNodeAddress(currentDocumentNodePath);
+        if (!currentAddress || currentAddress.workspaceName === 'live' ||
+            (documents === undefined && (typeof documentNodeId !== 'string' || !UUID_REGEX.test(documentNodeId)))) {
+            this.addFlashMessage('neosidekick-review', 'Open a page in an editing workspace to review its changes.', 'error');
+            return;
+        }
+
+        // A node address pins the dimension space point at link creation time.
+        // A node aggregate id or a plain node path deliberately selects every variant of that page.
+        let reviewDocuments: Array<string | ReviewDocumentPath> = [];
+        if (documents !== undefined) {
+            if (!Array.isArray(documents) || documents.length === 0) {
+                this.addFlashMessage('neosidekick-review', 'The review link must contain at least one page.', 'error');
+                return;
+            }
+            for (const document of documents) {
+                const normalized = this.normalizeReviewDocument(document, currentAddress);
+                if (!normalized) {
+                    this.addFlashMessage('neosidekick-review', 'The review link contains an invalid page or dimension selection.', 'error');
+                    return;
+                }
+                reviewDocuments.push(normalized);
+            }
+        }
+
+        // Never omit the filter or drop invalid entries: Workspace Review skips
+        // a value it cannot read and would show more than was asked for.
+        const buildReviewUrl = (filters: string[]): string => {
+            const reviewUrl = new URL('management/workspace-review', window.location.href);
+            reviewUrl.searchParams.set('moduleArguments[@action]', 'show');
+            reviewUrl.searchParams.set('moduleArguments[workspace]', currentAddress.workspaceName);
+            for (const filter of new Set(filters)) {
+                reviewUrl.searchParams.append('moduleArguments[documents][]', filter);
+            }
+            return reviewUrl.toString();
+        };
+        // Selections of ids and node addresses open their final URL immediately. Legacy
+        // id links and node paths need a placeholder before the asynchronous lookup.
+        const needsLookup = documents === undefined || reviewDocuments.some(document => typeof document !== 'string');
+        const reviewWindow = window.open(needsLookup ? 'about:blank' : buildReviewUrl(reviewDocuments as string[]), '_blank', 'popup,width=1200,height=900');
+        if (!reviewWindow) {
+            this.addFlashMessage('neosidekick-review', 'Allow pop-up windows for this site to open the page review.', 'error');
+            return;
+        }
+        reviewWindow.opener = null;
+
+        try {
+            if (needsLookup) {
+                const nodeTypesRegistry = this.globalRegistry.get('@neos-project/neos-ui-contentrepository');
+                const documentRole = nodeTypesRegistry.getRole('document');
+                if (!documentRole) {
+                    throw new Error('Document node types are not loaded.');
+                }
+                const documentTypes = new Set([documentRole, ...nodeTypesRegistry.getSubTypesOf(documentRole)]);
+                const filters: string[] = [];
+                if (documents === undefined) {
+                    const currentContext = this.getNodeAddressContext(currentDocumentNodePath);
+                    const matchesDocument = (node: any): boolean =>
+                        node?.identifier === documentNodeId &&
+                        typeof node?.contextPath === 'string' &&
+                        this.getNodeAddressContext(node.contextPath) === currentContext &&
+                        documentTypes.has(node.nodeType);
+
+                    let documentNode = Object.values(nodesState?.byContextPath || {}).find(matchesDocument) as any;
+                    if (!documentNode) {
+                        const nodes = await backend.get().q(currentDocumentNodePath).find('#' + documentNodeId).get();
+                        documentNode = nodes.find(matchesDocument);
+                    }
+                    if (!documentNode) {
+                        throw new Error('The page could not be found in the active workspace and language.');
+                    }
+                    if (this.store.getState()?.cr?.nodes?.documentNode !== currentDocumentNodePath) {
+                        reviewWindow.close();
+                        return;
+                    }
+                    filters.push(documentNode.contextPath);
+                } else {
+                    const siteAddress = this.parseNodeAddress(nodesState?.siteNode);
+                    for (const document of reviewDocuments) {
+                        if (typeof document === 'string') {
+                            filters.push(document);
+                            continue;
+                        }
+                        if (!siteAddress) {
+                            throw new Error('The Neos site is not loaded.');
+                        }
+                        // The UI store holds no node paths. The site node is the starting
+                        // point most likely to exist in the requested dimension space point.
+                        const address = {
+                            ...currentAddress,
+                            dimensionSpacePoint: document.dimensionSpacePoint || currentAddress.dimensionSpacePoint,
+                            aggregateId: siteAddress.aggregateId
+                        };
+                        const nodes = await backend.get().q(JSON.stringify(address)).find(document.path).get();
+                        const documentNode = nodes.find((node: any) =>
+                            documentTypes.has(node?.nodeType) && AGGREGATE_ID_REGEX.test(node?.identifier));
+                        if (!documentNode) {
+                            throw new Error('The page ' + document.path + ' could not be found in the active workspace.');
+                        }
+                        filters.push(document.dimensionSpacePoint
+                            ? JSON.stringify({...address, aggregateId: documentNode.identifier})
+                            : documentNode.identifier);
+                    }
+                }
+                if (reviewWindow.closed) {
+                    return;
+                }
+                reviewWindow.location.replace(buildReviewUrl(filters));
+            }
+            window.addEventListener('focus', () => this.reloadAfterContentChange(), {once: true});
+        } catch (error) {
+            reviewWindow.close();
+            this.addFlashMessage('neosidekick-review', 'Could not open the page review. Please reload Neos and try again.', 'error', String(error));
+        }
+    }
+
+    private normalizeReviewDocument(document: unknown, currentAddress: NodeAddress): string | ReviewDocumentPath | null {
+        if (typeof document !== 'string') {
+            return null;
+        }
+        if (AGGREGATE_ID_REGEX.test(document)) {
+            return document;
+        }
+        if (document.startsWith('{')) {
+            const address = this.parseNodeAddress(document);
+            return address && address.contentRepositoryId === currentAddress.contentRepositoryId
+                ? JSON.stringify({...address, workspaceName: currentAddress.workspaceName})
+                : null;
+        }
+        // The agent may still write a Neos 8 context path around the node path the backend gave it.
+        const match = /^\/(?:sites|<Neos\.Neos:Sites>)((?:\/[a-z0-9-]+)+)(?:@[a-z0-9-]+;(.+))?$/.exec(document);
+        if (!match) {
+            return null;
+        }
+        const path = '/<Neos.Neos:Sites>' + match[1];
+        if (match[2] === undefined) {
+            return {path, dimensionSpacePoint: null};
+        }
+        const dimensionSpacePoint: Record<string, string> = {};
+        for (const dimension of match[2].split('&')) {
+            // Neos 8 lists the fallback chain; its first value is the dimension space point.
+            const pair = /^([a-zA-Z_]+)=([^=&;@?#\s,]+)(?:,[^=&;@?#\s,]+)*$/.exec(dimension);
+            if (!pair || Object.prototype.hasOwnProperty.call(dimensionSpacePoint, pair[1])) {
+                return null;
+            }
+            dimensionSpacePoint[pair[1]] = pair[2];
+        }
+        return {path, dimensionSpacePoint};
+    }
+
+    private parseNodeAddress(serializedNodeAddress: unknown): NodeAddress | null {
+        try {
+            const {contentRepositoryId, workspaceName, dimensionSpacePoint, aggregateId} = JSON.parse(serializedNodeAddress as string);
+            // PHP serializes the dimension space point of a website without dimensions as [].
+            const coordinates = Array.isArray(dimensionSpacePoint) && dimensionSpacePoint.length === 0 ? {} : dimensionSpacePoint;
+            const isValid = typeof contentRepositoryId === 'string' && /^[a-z][a-z0-9_]*[a-z]$/.test(contentRepositoryId) &&
+                typeof workspaceName === 'string' && /^[a-z0-9][a-z0-9-]*$/.test(workspaceName) &&
+                typeof aggregateId === 'string' && AGGREGATE_ID_REGEX.test(aggregateId) &&
+                typeof coordinates === 'object' && coordinates !== null && !Array.isArray(coordinates) &&
+                Object.values(coordinates).every(value => typeof value === 'string' && value !== '');
+            return isValid ? {contentRepositoryId, workspaceName, dimensionSpacePoint: coordinates, aggregateId} : null;
+        } catch {
+            return null;
+        }
     }
 
     private focusContentNodePath(rawContentNodePath?: string): void {

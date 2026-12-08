@@ -186,11 +186,16 @@ export class IFrameApiService {
      * @param contentDimensions The configured content dimensions with their presets (Neos UI `cr.contentDimensions.byName`).
      * @param activeDimensions The dimension values active in the Neos UI; the tree's documentContextPath is authoritative for the page it describes.
      */
-    respondWithContentTree = (contentTree: unknown, siteNodeName: string, contentDimensions: unknown = null, activeDimensions: unknown = null): void => {
+    /**
+     * @param requestId `data.requestId` of the request; echoed when it is a non-empty string,
+     *        so the assistant can match the response to its request.
+     */
+    respondWithContentTree = (contentTree: unknown, siteNodeName: string, contentDimensions: unknown = null, activeDimensions: unknown = null, requestId: unknown = undefined): void => {
         this.sendMessage({
             version: '1.0',
             eventName: 'content-tree-response',
             data: {
+                ...(typeof requestId === 'string' && requestId !== '' ? {requestId} : {}),
                 contentTree,
                 siteNodeName,
                 contentDimensions,

@@ -25,6 +25,7 @@ use Neos\ContentRepository\Core\Feature\NodeRemoval\Command\RemoveNodeAggregate;
 use Neos\ContentRepository\Core\Feature\NodeVariation\Command\CreateNodeVariant;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
+use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindClosestNodeFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindSucceedingSiblingNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
 use Neos\ContentRepository\Core\Projection\ContentGraph\VisibilityConstraints;
@@ -130,6 +131,14 @@ class NodePatchService
      * The subgraph createVariant patches of the current batch create their variants from.
      */
     private ?ContentSubgraphInterface $sourceSubgraph = null;
+
+    /**
+     * Identifiers of the documents (pages) the batch currently being executed changes, in the
+     * order they were first changed. Callers use them to refresh what shows these documents.
+     *
+     * @var array<string, true>
+     */
+    private array $changedDocumentNodeIds = [];
 
     /**
      * Apply a batch of patches to the content repository.
@@ -250,6 +259,7 @@ class NodePatchService
         // Execute patches sequentially
         $results = [];
         $this->refNodeAggregateIds = [];
+        $this->changedDocumentNodeIds = [];
         // Track current patch index for error reporting in case of unexpected exceptions
         $currentIndex = 0;
 
@@ -259,7 +269,7 @@ class NodePatchService
                 $results[] = $this->executePatch($patch, $index, $contentRepository, $subgraph);
             }
 
-            return PatchResult::success($dryRun, $results);
+            return PatchResult::success($dryRun, $results, array_keys($this->changedDocumentNodeIds));
         } catch (PatchFailedException $e) {
             // NOTE (Neos 9 migration decision): patches applied before the failing one are NOT
             // rolled back anymore (event-sourced CR commands cannot be wrapped in a DB
@@ -277,6 +287,19 @@ class NodePatchService
             );
         } finally {
             $this->refNodeAggregateIds = [];
+            $this->changedDocumentNodeIds = [];
+        }
+    }
+
+    /**
+     * Remember the document the node belongs to: the node itself if it is a document, else its
+     * closest document ancestor.
+     */
+    private function rememberChangedDocumentOf(NodeAggregateId $nodeAggregateId, ContentSubgraphInterface $subgraph): void
+    {
+        $documentNode = $subgraph->findClosestNode($nodeAggregateId, FindClosestNodeFilter::create(nodeTypes: NodeTypeNameFactory::NAME_DOCUMENT));
+        if ($documentNode !== null) {
+            $this->changedDocumentNodeIds[$documentNode->aggregateId->value] = true;
         }
     }
 
@@ -491,6 +514,8 @@ class NodePatchService
                     $patch->getPositionRelativeToNodeId()
                 );
             }
+
+            $this->rememberChangedDocumentOf($newNode->aggregateId, $subgraph);
 
             // Collect information about all created nodes (main node + auto-created children)
             $createdNodes = $this->collectCreatedNodes($newNode, 0);
@@ -722,6 +747,7 @@ class NodePatchService
                     NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS
                 ));
             }
+            $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
 
             return $node->aggregateId->value;
         } catch (PatchFailedException $e) {
@@ -783,6 +809,9 @@ class NodePatchService
                 $contentRepository->getNodeTypeManager()->getNodeType($node->nodeTypeName)?->getConfiguration('options.moveNodeStrategy')
             );
 
+            // The document the node leaves changes as well as the one it moves to
+            $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
+
             $contentRepository->handle(MoveNodeAggregate::create(
                 $subgraph->getWorkspaceName(),
                 $subgraph->getDimensionSpacePoint(),
@@ -792,6 +821,7 @@ class NodePatchService
                 $newPrecedingSibling?->aggregateId,
                 $newSucceedingSibling?->aggregateId
             ));
+            $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
 
             return $node->aggregateId->value;
         } catch (PatchFailedException $e) {
@@ -837,6 +867,7 @@ class NodePatchService
                 $e
             );
         }
+        $this->rememberChangedDocumentOf(NodeAggregateId::fromString($patch->getNodeId()), $subgraph);
 
         return [
             'index' => $index,
@@ -1021,6 +1052,7 @@ class NodePatchService
         try {
             $node = $this->resolveAnchor($patch->getNodeId(), $index, 'deleteNode', $subgraph);
 
+            $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
             // allSpecializations is the closest equivalent to the old variant-scoped remove()
             $contentRepository->handle(RemoveNodeAggregate::create(
                 $subgraph->getWorkspaceName(),

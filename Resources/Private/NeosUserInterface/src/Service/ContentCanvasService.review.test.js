@@ -41,13 +41,13 @@ function setup({cached = [], response = [page], blocked = false, documentPath = 
         queries.push({context, selector});
         if (failure) throw new Error('lookup failed');
         return typeof response === 'function' ? response(selector) : response;
-    }})})})};
+    }}), neosUiDefaultNodes: () => ({getForTree: async () => []})})})};
     const module = {exports: {}};
     new Function('require', 'module', 'exports', 'window', serviceCode)(name => {
         if (name === '@neos-project/neos-ui-redux-store') return {
             actions: {
                 UI: {FlashMessages: {add: (...args) => args}},
-                CR: {Workspaces: {update: info => ({type: 'workspaces-update', info})}, Nodes: {reloadState: options => ({type: 'nodes-reload', options})}},
+                CR: {Workspaces: {update: info => ({type: 'workspaces-update', info})}, Nodes: {merge: nodeMap => ({type: 'nodes-merge', nodeMap})}},
             },
             actionTypes: {UI: {ContentCanvas: {RELOAD: 'canvas-reload'}}},
         };
@@ -290,7 +290,8 @@ test('forwards a result of its own review popup to the assistant once and refres
     assert.equal(typeof reviewSessionId, 'string');
     assert.equal(result.resultId, 'r1');
     // Workspace info, document tree and canvas are refreshed.
-    assert.ok(fixture.events.length > 0);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(fixture.events.some(event => event.type === 'workspaces-update'));
 
     fixture.postFromPopup(reviewResult('r2'));
     assert.equal(fixture.forwarded.length, 2);

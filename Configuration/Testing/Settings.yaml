@@ -47,3 +47,6 @@ Neos:
           catchUpHooks:
             'Neos.Neos:AssetUsage': ~
             'Neos.Neos:ImpendingHardRemovalConflictDetection': ~
+        # The content repository's clock: the system time unless a test sets one (NodeTimestampsTest)
+        clock:
+          factoryObjectName: NEOSidekick\AiAssistant\Tests\Functional\Fixtures\AdjustableClockFactory

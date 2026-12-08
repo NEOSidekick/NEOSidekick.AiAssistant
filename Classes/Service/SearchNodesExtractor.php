@@ -18,6 +18,7 @@ use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\Flow\Annotations as Flow;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
 use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
+use NEOSidekick\AiAssistant\Service\Traits\NodeTimestampExtractionTrait;
 use NEOSidekick\AiAssistant\Service\Traits\PropertyExtractionTrait;
 
 /**
@@ -32,6 +33,7 @@ use NEOSidekick\AiAssistant\Service\Traits\PropertyExtractionTrait;
 class SearchNodesExtractor
 {
     use PropertyExtractionTrait;
+    use NodeTimestampExtractionTrait;
 
     private const DOCUMENT_TYPE = 'Neos.Neos:Document';
     private const SITES_ROOT_TYPE = 'Neos.Neos:Sites';
@@ -103,6 +105,8 @@ class SearchNodesExtractor
 
         $subgraph = $contentRepository->getContentGraph($workspaceObject->workspaceName)
             ->getSubgraph($dimensionSpacePoint, NodeVisibility::excludeDisabledAndRemoved());
+        $liveSubgraph = $contentRepository->getContentGraph(WorkspaceName::forLive())
+            ->getSubgraph($dimensionSpacePoint, NodeVisibility::excludeRemoved());
 
         // If no nodeTypeFilter is given, search all content types (not just documents)
         $effectiveNodeTypeFilter = $nodeTypeFilter ?? 'Neos.Neos:Node';
@@ -118,7 +122,7 @@ class SearchNodesExtractor
             );
             foreach ($matchingNodes as $node) {
                 $resultKey = $node->aggregateId->value . '|' . ($this->tryRetrieveNodePath($subgraph, $node) ?? '');
-                $resultsByKey[$resultKey] = $this->extractNodeData($subgraph, $node);
+                $resultsByKey[$resultKey] = $this->extractNodeData($subgraph, $liveSubgraph, $node);
             }
         }
 
@@ -132,7 +136,7 @@ class SearchNodesExtractor
         );
         if ($nodeByIdentifier !== null) {
             $resultKey = $nodeByIdentifier->aggregateId->value . '|' . ($this->tryRetrieveNodePath($subgraph, $nodeByIdentifier) ?? '');
-            $resultsByKey[$resultKey] = $this->extractNodeData($subgraph, $nodeByIdentifier);
+            $resultsByKey[$resultKey] = $this->extractNodeData($subgraph, $liveSubgraph, $nodeByIdentifier);
         }
 
         $results = array_values($resultsByKey);
@@ -271,10 +275,11 @@ class SearchNodesExtractor
      * Extract data from a single node.
      *
      * @param ContentSubgraphInterface $subgraph The subgraph the node was found in
+     * @param ContentSubgraphInterface $liveSubgraph The same dimension space point in the live workspace, for the publication timestamp
      * @param Node $node The node to extract data from
      * @return array Extracted node data
      */
-    private function extractNodeData(ContentSubgraphInterface $subgraph, Node $node): array
+    private function extractNodeData(ContentSubgraphInterface $subgraph, ContentSubgraphInterface $liveSubgraph, Node $node): array
     {
         // NOTE (Neos 9 migration decision): node paths now use the absolute path format
         // "/<Neos.Neos:Sites>/site/..." instead of the legacy "/sites/site/..." format.
@@ -291,6 +296,7 @@ class SearchNodesExtractor
             'depth' => $depth,
             'properties' => $this->extractSelectedProperties($node),
             'isHidden' => $node->tags->contain(NeosSubtreeTag::disabled()),
+            ...$this->extractTimestamps($node, $liveSubgraph->findNodeById($node->aggregateId)),
         ];
 
         // Add parent document info if available (for content nodes)

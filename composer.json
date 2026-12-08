@@ -20,6 +20,7 @@
         "neos/media": "^9.0 || dev-master",
         "neos/neos-ui": "^9.0 || dev-master",
         "neos/seo": "^4.2",
+        "neosidekick/workspace-review": "^2.3.0",
         "firebase/php-jwt": "^6.0 || ^7.0",
         "guzzlehttp/guzzle": "^7.4",
         "guzzlehttp/psr7": "^2.0",

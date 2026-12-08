@@ -27,20 +27,27 @@ interface ReviewDocumentPath {
 const REVIEW_RESULT_MESSAGE_TYPE = 'workspace-review:result';
 
 /**
- * Whether a `reload-content` message should reload the content canvas. The message names the
- * document that was written (`data.documentNodeId`, the node identifier the content tree reports
- * as `rootNode.id`). Other chats may write to pages the editor does not look at, so the canvas
- * only reloads for the open document. A message without an id (older chat app) or an open
- * document whose identifier is unknown reloads as before.
+ * Whether a `reload-content` message should reload the content canvas. The message lists the
+ * documents the write changed (`data.documentNodeIds`, node identifiers as the content tree
+ * reports them as `rootNode.id`). Other chats may write to pages the editor does not look at, so
+ * the canvas only reloads when the list names the open document. A message without the list,
+ * with an empty list or with anything but a list of identifiers, and an open document whose
+ * identifier is unknown, reload as before.
  */
-export const shouldReloadContentCanvas = (writtenDocumentNodeId: unknown, openDocumentNodeId: string | null | undefined): boolean => {
-    if (typeof writtenDocumentNodeId !== 'string' || writtenDocumentNodeId.trim() === '') {
+export const shouldReloadContentCanvas = (writtenDocumentNodeIds: unknown, openDocumentNodeId: string | null | undefined): boolean => {
+    if (!Array.isArray(writtenDocumentNodeIds) || writtenDocumentNodeIds.length === 0 ||
+        !writtenDocumentNodeIds.every(id => typeof id === 'string' && id.trim() !== '')) {
         return true;
     }
     if (!openDocumentNodeId) {
         return true;
     }
-    return writtenDocumentNodeId.trim() === openDocumentNodeId;
+    return writtenDocumentNodeIds.some(id => id.trim() === openDocumentNodeId);
+}
+
+interface TreeNode {
+    contextPath: string;
+    uri?: string;
 }
 
 /** `configuration.nodeTree` of the Neos UI, the settings of its page tree. */
@@ -69,6 +76,8 @@ export class ContentCanvasService {
     private nodeTreeConfiguration?: NodeTreeConfiguration;
     /** Counts the document tree refreshes; only the response of the newest one is applied. */
     private documentNodeTreeRefresh: number = 0;
+    /** A write changed the open document; the canvas reloads once the tree shows it still exists. */
+    private contentCanvasReloadPending: boolean = false;
 
     constructor(globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService, nodeTreeConfiguration?: NodeTreeConfiguration) {
         this.globalRegistry = globalRegistry;
@@ -227,7 +236,7 @@ export class ContentCanvasService {
                 this.handleStreamingFinished();
                 break;
             case 'reload-content':
-                this.reloadAfterContentChange(message?.data?.data?.documentNodeId);
+                this.reloadAfterContentChange(message?.data?.data?.documentNodeIds);
                 break;
             case 'show-document-node':
                 this.navigateToDocumentNodePath(message?.data?.data?.documentNodeId || message?.data?.data?.href);
@@ -256,15 +265,12 @@ export class ContentCanvasService {
     }
 
     /**
-     * @param writtenDocumentNodeId Identifier of the document that was changed; without it the
-     *        open document is assumed.
+     * @param writtenDocumentNodeIds Identifiers of the documents that were changed; without them
+     *        the open document is assumed.
      */
-    private reloadAfterContentChange(writtenDocumentNodeId?: unknown): void {
+    private reloadAfterContentChange(writtenDocumentNodeIds?: unknown): void {
         this.refreshWorkspaceInfo();
-        this.reloadDocumentNodeTree();
-        if (shouldReloadContentCanvas(writtenDocumentNodeId, this.getOpenDocumentNodeIdentifier())) {
-            this.reloadContentCanvas();
-        }
+        this.reloadDocumentNodeTree(shouldReloadContentCanvas(writtenDocumentNodeIds, this.getOpenDocumentNodeIdentifier()));
     }
 
     private getOpenDocumentNodeIdentifier(): string | null {
@@ -315,13 +321,19 @@ export class ContentCanvasService {
      * the host keeps it as a list of node paths and SET_AS_LOADED removes every entry of a
      * path, so the plugin would end the host's own indicator on the site node (shown while it
      * loads the parents of a page the editor opened) early.
+     *
+     * @param reloadContentCanvas The write changed the open document. The canvas is reloaded
+     *        after the tree arrived: if the document was deleted, its address no longer
+     *        resolves, and another page is opened instead (see openReplacementOf).
      */
-    private reloadDocumentNodeTree(): void {
+    private reloadDocumentNodeTree(reloadContentCanvas: boolean): void {
+        this.contentCanvasReloadPending = this.contentCanvasReloadPending || reloadContentCanvas;
         const refresh = ++this.documentNodeTreeRefresh;
         const state = this.store.getState();
         const siteNodeContextPath = state?.cr?.nodes?.siteNode;
         const documentNodeContextPath = state?.cr?.nodes?.documentNode;
         if (!siteNodeContextPath) {
+            this.settleContentCanvas();
             return;
         }
         const baseNodeType = this.nodeTreeConfiguration?.presets?.default?.baseNodeType || 'Neos.Neos:Document';
@@ -334,21 +346,71 @@ export class ContentCanvasService {
             state?.ui?.pageTree?.toggled || [],
             state?.cr?.nodes?.clipboard || []
         ).getForTree('PAGE_TREE')
-            .then((nodes: Array<{contextPath: string}>) => {
+            .then((nodes: TreeNode[]) => {
                 // A newer refresh is under way, or the editor switched to another site or
                 // language: this response is outdated.
                 if (refresh !== this.documentNodeTreeRefresh || this.store.getState()?.cr?.nodes?.siteNode !== siteNodeContextPath) {
                     return;
                 }
-                const nodeMap = nodes.reduce((map: Record<string, object>, node) => {
+                const nodeMap = nodes.reduce((map: Record<string, TreeNode>, node) => {
                     map[node.contextPath] = node;
                     return map;
                 }, {});
                 this.store.dispatch(actions.CR.Nodes.merge(nodeMap));
+                this.settleContentCanvas(nodeMap, siteNodeContextPath, documentNodeContextPath);
             })
             .catch((error: unknown) => {
                 console.error('Could not refresh the Neos document tree after NEOSidekick content update.', error);
+                if (refresh === this.documentNodeTreeRefresh) {
+                    this.settleContentCanvas();
+                }
             });
+    }
+
+    /**
+     * Brings the canvas up to date after the newest tree refresh. The tree query always returns
+     * the document it was asked for if that still exists, so a missing one was deleted.
+     * Without a tree (no site node, failed request) the canvas reloads if a write asked for it.
+     */
+    private settleContentCanvas(nodeMap?: Record<string, TreeNode>, siteNodeContextPath?: string, documentNodeContextPath?: string): void {
+        const reloadContentCanvas = this.contentCanvasReloadPending;
+        this.contentCanvasReloadPending = false;
+        if (!nodeMap || !siteNodeContextPath || !documentNodeContextPath) {
+            if (reloadContentCanvas) {
+                this.reloadContentCanvas();
+            }
+            return;
+        }
+        // The editor opened another page meanwhile, which was loaded after the write.
+        if (this.store.getState()?.cr?.nodes?.documentNode !== documentNodeContextPath) {
+            return;
+        }
+        if (nodeMap[documentNodeContextPath]) {
+            if (reloadContentCanvas) {
+                this.reloadContentCanvas();
+            }
+            return;
+        }
+        this.openReplacementOf(documentNodeContextPath, nodeMap, siteNodeContextPath);
+    }
+
+    /**
+     * The open document was deleted (itself or a page above it), so its address in the canvas no
+     * longer resolves. Like Neos after a delete in the UI, the closest page above it that still
+     * exists is opened. A moved document keeps its node address and stays in the tree.
+     */
+    private openReplacementOf(documentNodeContextPath: string, nodeMap: Record<string, TreeNode>, siteNodeContextPath: string): void {
+        const byContextPath = this.store.getState()?.cr?.nodes?.byContextPath || {};
+        let ancestorContextPath = byContextPath[documentNodeContextPath]?.parent;
+        while (ancestorContextPath && !nodeMap[ancestorContextPath]?.uri) {
+            ancestorContextPath = byContextPath[ancestorContextPath]?.parent;
+        }
+        const target = (ancestorContextPath && nodeMap[ancestorContextPath]) || nodeMap[siteNodeContextPath];
+        if (!target?.uri) {
+            return;
+        }
+        this.store.dispatch(actions.UI.ContentCanvas.setSrc(target.uri));
+        this.store.dispatch(actions.CR.Nodes.setDocumentNode(target.contextPath));
     }
 
     private reloadContentCanvas(): void {

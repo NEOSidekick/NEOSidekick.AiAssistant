@@ -7,6 +7,7 @@ namespace NEOSidekick\AiAssistant\Service;
 use DateTimeImmutable;
 use GuzzleHttp\Client;
 use JsonException;
+use Neos\Cache\Frontend\VariableFrontend;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Log\Utility\LogEnvironment;
 use NEOSidekick\AiAssistant\Domain\Model\AgentSigningKeyRecord;
@@ -83,6 +84,22 @@ class AgentSigningKeyPushService
     private const ROTATION_TIMEOUT_SECONDS = 15;
 
     /**
+     * How much older than the recorded push of the same key an answered-push entry may be and
+     * still count ({@see getAnsweredConnectionVerdict}): within one request the entry is written
+     * about a second before the record.
+     */
+    private const VERDICT_RECORD_TOLERANCE_SECONDS = 10;
+
+    /**
+     * What NEOSidekick last answered to a push, one entry per pushed key
+     * ({@see rememberConnectionVerdict}). Per node and cheap to lose. Injected through
+     * Objects.yaml.
+     *
+     * @var VariableFrontend
+     */
+    protected $connectionVerdictCache;
+
+    /**
      * @Flow\Inject
      * @var AgentKeyPairService
      */
@@ -152,10 +169,10 @@ class AgentSigningKeyPushService
      *                    and a pending pair is retried on its own schedule regardless.
      * @param bool $bypassThrottle Push despite {@see FORCED_PUSH_MIN_INTERVAL_SECONDS} and retry a
      *                             pending pair before its {@see PENDING_RETRY_SECONDS} back-off is
-     *                             due. For the administrators-only key management module, which
-     *                             must produce a fresh verdict on demand. The pending back-off is
-     *                             skipped on its own; the settled-and-fresh short-circuit still
-     *                             needs $force as well.
+     *                             due. For the administrators-only key management module, the
+     *                             only module that pushes and the place for a fresh verdict. The
+     *                             pending back-off is skipped on its own; the settled-and-fresh
+     *                             short-circuit still needs $force as well.
      *
      * Unattended, so a pending pair whose chain the backend refuses is not re-sent in the same
      * call ({@see pushPendingKeyPair}); it chains on its next due retry.
@@ -201,7 +218,8 @@ class AgentSigningKeyPushService
     }
 
     /**
-     * The forced push a backend module makes when it renders. Only an existing key is
+     * The forced push the key management module makes when it renders; the configuration module
+     * does not push and reads {@see getAnsweredConnectionVerdict} instead. Only an existing key is
      * transmitted: a render must never mint one, that stays with the authorization flow and the
      * CLI. Null when there is no key or it cannot be read, so the module falls back to the record.
      *
@@ -475,7 +493,8 @@ class AgentSigningKeyPushService
 
     /**
      * The wire exchange only: builds the payload, sends it and reads the answer. Recording the
-     * state is the caller's business because a pending key must be promoted first.
+     * state is the caller's business because a pending key must be promoted first; only the
+     * answer itself is remembered here ({@see rememberConnectionVerdict}).
      *
      * @param string $privateKeyPem The private half of the PUSHED key, which signs the host set
      *                              ({@see buildHostAttestation}); on a rotation the pending pair's
@@ -528,7 +547,17 @@ class AgentSigningKeyPushService
 
         $statusCode = $response->getStatusCode();
         $body = (string)$response->getBody();
+        $result = $this->interpretResponse($statusCode, $body, $keyId);
+        $this->rememberConnectionVerdict($keyId, $target, $domain, $statusCode, $body, $result);
 
+        return $result;
+    }
+
+    /**
+     * Reads the backend's answer to a push into a result; nothing is stored.
+     */
+    private function interpretResponse(int $statusCode, string $body, string $keyId): AgentSigningKeyPushResult
+    {
         if ($statusCode !== 200) {
             $this->logPushFailure(sprintf('was rejected with status %d: %s', $statusCode, $this->capForLog($body)), $keyId);
 
@@ -561,6 +590,95 @@ class AgentSigningKeyPushService
             isset($decodedBody['hosts']) && is_array($decodedBody['hosts']) ? array_values(array_filter($decodedBody['hosts'], 'is_string')) : null,
             isset($decodedBody['hosts_result']) && is_string($decodedBody['hosts_result']) && $decodedBody['hosts_result'] !== '' ? $decodedBody['hosts_result'] : null
         );
+    }
+
+    /**
+     * Stores what NEOSidekick answered about the pushed key from the pushed domain, for the
+     * configuration module's connection line ({@see getAnsweredConnectionVerdict}). The domain is
+     * part of the answer: the backend accepts the host set only from a host the key is anchored
+     * to, so the same key gets `accepted` on one host and `base_host_unknown` on an alias.
+     *
+     * Only a verdict is stored: a 200 with a readable body (healthy when the host set was
+     * accepted) or a refusal (a 4xx other than 408 and 429 with a JSON body, as NEOSidekick's own
+     * refusals have). A 5xx, a 408, a 429 or an unreadable answer - a proxy or maintenance page -
+     * says nothing about this installation and leaves the previous entry in place, as does a push
+     * that got no answer at all. Never throws: the push result must not depend on the cache.
+     */
+    private function rememberConnectionVerdict(string $keyId, string $target, string $domain, int $statusCode, string $body, AgentSigningKeyPushResult $result): void
+    {
+        $isRefusal = $statusCode >= 400 && $statusCode < 500 && $statusCode !== 408 && $statusCode !== 429
+            && $this->decodeRejectionBody($body) !== null;
+        if (!$isRefusal && !($statusCode === 200 && $result->successful)) {
+            return;
+        }
+
+        try {
+            $this->connectionVerdictCache->set(
+                self::connectionVerdictEntryIdentifier($keyId),
+                [
+                    'target' => $target,
+                    'domain' => $domain,
+                    'healthy' => $result->successful && $result->hostsResult === 'accepted',
+                    'answeredAt' => time(),
+                ],
+                [],
+                0
+            );
+        } catch (Throwable $throwable) {
+            $this->logger->warning(
+                'NEOSidekick signing key push verdict could not be remembered: ' . $throwable->getMessage(),
+                LogEnvironment::fromMethodName(__METHOD__)
+            );
+        }
+    }
+
+    private static function connectionVerdictEntryIdentifier(string $keyId): string
+    {
+        return 'answeredPush_' . $keyId;
+    }
+
+    /**
+     * What NEOSidekick answered to the last push of the live key at the current target, made from
+     * the domain this request would push, that got a verdict ({@see rememberConnectionVerdict}):
+     * true when the connection is in order, false when it needs attention, null when this node
+     * holds no usable answer and the recorded status has to decide. One entry per key: a push
+     * from another domain replaces it and hands the line back to the record until this domain
+     * pushes again. An entry more than {@see VERDICT_RECORD_TOLERANCE_SECONDS} older than the
+     * recorded push of the same key and target is not usable: another node recorded a newer
+     * answer. Never throws - a keyless installation or an unreadable cache reads as null.
+     */
+    public function getAnsweredConnectionVerdict(): ?bool
+    {
+        try {
+            $target = $this->getTarget();
+            if ($target === null) {
+                return null;
+            }
+
+            $keyId = $this->agentKeyPairService->getKeyId();
+            $entry = $this->connectionVerdictCache->get(self::connectionVerdictEntryIdentifier($keyId));
+            if (
+                !is_array($entry)
+                || ($entry['target'] ?? null) !== $target
+                || ($entry['domain'] ?? null) !== $this->resolveDomain(null)
+                || !is_bool($entry['healthy'] ?? null)
+                || !is_int($entry['answeredAt'] ?? null)
+            ) {
+                return null;
+            }
+
+            $record = $this->recordedPush();
+            $recordedAt = $record !== null && $record->getPushKid() === $keyId && $record->getPushTarget() === $target
+                ? $record->getPushedAt()?->getTimestamp()
+                : null;
+            if ($recordedAt !== null && $entry['answeredAt'] < $recordedAt - self::VERDICT_RECORD_TOLERANCE_SECONDS) {
+                return null;
+            }
+
+            return $entry['healthy'];
+        } catch (Throwable $throwable) {
+            return null;
+        }
     }
 
     /**

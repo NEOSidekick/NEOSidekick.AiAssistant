@@ -13,6 +13,11 @@ use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Neos\Cache\Backend\BackendInterface;
+use Neos\Cache\Backend\TransientMemoryBackend;
+use Neos\Cache\EnvironmentConfiguration;
+use Neos\Cache\Exception as CacheException;
+use Neos\Cache\Frontend\VariableFrontend;
 use NEOSidekick\AiAssistant\Domain\Model\AgentSigningKeyRecord;
 use NEOSidekick\AiAssistant\EelHelper\NEOSidekickInternalHelper;
 use NEOSidekick\AiAssistant\Exception\AgentSigningKeyStorageException;
@@ -54,11 +59,19 @@ class AgentSigningKeyPushServiceTest extends TestCase
      */
     private array $requestHistory = [];
 
+    /**
+     * One per test and shared by every service the test builds, like the node's cache is.
+     */
+    private VariableFrontend $connectionVerdictCache;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->repository = new InMemoryAgentSigningKeyRecordRepository();
         $this->requestHistory = [];
+        $backend = new TransientMemoryBackend(new EnvironmentConfiguration('Testing', sys_get_temp_dir()));
+        $this->connectionVerdictCache = new VariableFrontend('NEOSidekick_AiAssistant_ConnectionVerdict', $backend);
+        $backend->setCache($this->connectionVerdictCache);
     }
 
     #[Test]
@@ -1469,7 +1482,7 @@ class AgentSigningKeyPushServiceTest extends TestCase
         self::assertNotNull($service->pushIfNecessary());
         self::assertCount(1, $this->requestHistory);
 
-        self::assertNull($service->pushExistingKey(), 'a fresh success throttles the settings page');
+        self::assertNull($service->pushExistingKey(), 'a fresh success throttles a push that does not bypass');
         self::assertNotNull($service->pushExistingKey(true), 'the key page pushes anyway');
         self::assertCount(2, $this->requestHistory);
 
@@ -1532,6 +1545,239 @@ class AgentSigningKeyPushServiceTest extends TestCase
         $this->repository->seed(new AgentSigningKeyRecord($this->fixturePrivateKeyPem(), $this->fixturePublicKeyPem()));
 
         self::assertNull($throwing->pushExistingKey(true), 'the modules no longer catch, so the service must');
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: bool}> An answer and the verdict it leaves
+     */
+    public static function verdictAnswerProvider(): array
+    {
+        $json = ['Content-Type' => 'application/json'];
+        $confirmed = static fn (array $extra): Response => new Response(200, $json, json_encode(
+            ['status' => 'confirmed', 'kid' => self::FIXTURE_KID, 'fingerprint' => self::FIXTURE_FINGERPRINT] + $extra,
+            JSON_THROW_ON_ERROR
+        ));
+
+        return [
+            'an accepted host set is healthy' => [$confirmed(['hosts_result' => 'accepted']), true],
+            'a refused host set needs attention' => [$confirmed(['hosts_result' => 'base_host_unknown']), false],
+            'an expired host set needs attention' => [$confirmed(['hosts_result' => 'expired']), false],
+            'an answer without a host verdict needs attention' => [$confirmed([]), false],
+            'a rejected API key needs attention' => [new Response(401, $json, '{"error":"Invalid API key"}'), false],
+            'a refused key needs attention' => [new Response(422, $json, '{"error":"Signing key rejected.","reason":"chain_domain_mismatch"}'), false],
+        ];
+    }
+
+    /**
+     * @return array<string, array{0: mixed}> An answer in which NEOSidekick decided nothing about this installation
+     */
+    public static function noVerdictAnswerProvider(): array
+    {
+        return [
+            'an unparsable 200' => [new Response(200, [], '<html>maintenance</html>')],
+            'a 200 without a status' => [new Response(200, ['Content-Type' => 'application/json'], '{"ok":true}')],
+            'a proxy 403 page' => [new Response(403, [], '<html>Forbidden</html>')],
+            'a server error' => [new Response(503, ['Content-Type' => 'application/json'], '{"message":"Service Unavailable"}')],
+            'a request timeout' => [new Response(408, ['Content-Type' => 'application/json'], '{"message":"Request Timeout"}')],
+            'a rate limit' => [new Response(429, ['Content-Type' => 'application/json'], '{"message":"Too Many Attempts."}')],
+            'no answer' => [new ConnectException('Connection timed out', new Request('POST', 'https://api.neosidekick.test'))],
+        ];
+    }
+
+    /**
+     * The configuration module shows this verdict instead of pushing, so only an answer in which
+     * NEOSidekick decided something about this installation may become one.
+     */
+    #[Test]
+    #[DataProvider('verdictAnswerProvider')]
+    public function anAnswerNEOSidekickDecidedBecomesTheConnectionVerdict(mixed $answer, bool $expectedVerdict): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([$answer]);
+        self::assertNull($service->getAnsweredConnectionVerdict(), 'nothing was answered yet');
+
+        $service->push();
+
+        self::assertSame($expectedVerdict, $service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * The false alarm this exists against: a push whose answer was lost (the backend had accepted
+     * it) must not turn a healthy connection into one that needs attention.
+     */
+    #[Test]
+    #[DataProvider('noVerdictAnswerProvider')]
+    public function anAnswerThatIsNoVerdictKeepsAHealthyVerdict(mixed $answer): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([$this->acceptedResponse(), $answer]);
+        $service->push();
+        $service->push();
+
+        self::assertCount(2, $this->requestHistory);
+        self::assertTrue($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * Nor may it clear a real refusal.
+     */
+    #[Test]
+    #[DataProvider('noVerdictAnswerProvider')]
+    public function anAnswerThatIsNoVerdictKeepsARefusal(mixed $answer): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([
+            $this->confirmedResponse('root-kid-1', self::FIXTURE_KID, 'https://www.example.com', self::DEFAULT_HOSTS, 'base_host_unknown'),
+            $answer,
+        ]);
+        $service->push();
+        $service->push();
+
+        self::assertCount(2, $this->requestHistory);
+        self::assertFalse($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * The backend accepts the host set only from a host the key is anchored to, so an editor's
+     * push from an alias must not raise the line for an administrator on the canonical host.
+     * Another domain's entry hands the line back to the record.
+     */
+    #[Test]
+    public function aVerdictCountsOnlyOnTheDomainItWasPushedFrom(): void
+    {
+        $this->createServiceWithFixtureKeyPair(
+            [$this->confirmedResponse('root-kid-1', self::FIXTURE_KID, 'https://www.example.com', self::DEFAULT_HOSTS, 'base_host_unknown')],
+            installOrigin: 'https://cms.example.com'
+        )->push();
+
+        self::assertNull($this->createService([])->getAnsweredConnectionVerdict(), 'the record decides on www');
+        self::assertFalse($this->createService([], installOrigin: 'https://cms.example.com')->getAnsweredConnectionVerdict());
+        self::assertNull($this->createService([], installOrigin: null)->getAnsweredConnectionVerdict(), 'no domain, no verdict');
+    }
+
+    #[Test]
+    public function aNewerVerdictReplacesTheOlderOne(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([
+            new Response(401, ['Content-Type' => 'application/json'], '{"error":"Invalid API key"}'),
+            $this->acceptedResponse(),
+        ]);
+
+        $service->push();
+        self::assertFalse($service->getAnsweredConnectionVerdict());
+        self::assertSame('none', $service->getPushStatus()['status'], 'a refusal records nothing, so the entry counts without a record');
+
+        $service->push();
+        self::assertTrue($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * Record and entry both belong to the old target after `externalApiDomain` changed.
+     */
+    #[Test]
+    public function aVerdictOfAnotherTargetDoesNotCount(): void
+    {
+        $this->createServiceWithFixtureKeyPair([$this->acceptedResponse()])->push();
+
+        $switched = $this->createService([], externalApiDomain: 'https://api.other.test');
+
+        self::assertNull($switched->getAnsweredConnectionVerdict());
+        self::assertNull($this->createService([], externalApiDomain: '')->getAnsweredConnectionVerdict(), 'no target, no verdict');
+    }
+
+    /**
+     * Another node recorded a newer answer in the shared row; this node's entry is older than
+     * that, so the record decides. Within one request the entry is written shortly before the
+     * record, which the tolerance covers.
+     */
+    #[Test]
+    public function anEntryOlderThanTheRecordedPushDoesNotCount(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([$this->acceptedResponse()]);
+        $service->push();
+
+        $this->setRecordColumn('pushedAt', new DateTimeImmutable('@' . (time() + 5)));
+        self::assertTrue($service->getAnsweredConnectionVerdict(), 'within the tolerance');
+
+        $this->setRecordColumn('pushedAt', new DateTimeImmutable('@' . (time() + 60)));
+        self::assertNull($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * Only a record of the same key and target can outdate the entry.
+     */
+    #[Test]
+    public function aRecordOfAnotherKeyDoesNotOutdateTheEntry(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([$this->acceptedResponse()]);
+        $service->push();
+
+        $this->setRecordColumn('pushKid', 'another-kid');
+        $this->setRecordColumn('pushedAt', new DateTimeImmutable('@' . (time() + 60)));
+
+        self::assertTrue($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * Entries are per pushed key: a refused key change is stored under the waiting key and must
+     * not raise the line while the old key is live and fine.
+     */
+    #[Test]
+    public function aPendingKeysAnswerLeavesTheLiveKeysVerdictIntact(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([
+            $this->acceptedResponse(),
+            new Response(422, ['Content-Type' => 'application/json'], '{"error":"Signing key rejected.","reason":"chain_domain_mismatch"}'),
+        ]);
+        $service->push();
+
+        self::assertFalse($service->rotateKeyPair()->successful);
+        self::assertTrue($this->createKeyPairService()->hasPendingKeyPair());
+        self::assertCount(2, $this->requestHistory);
+
+        self::assertTrue($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * The entry is written under the pushed key before it is promoted, so the promoted key finds
+     * its own answer.
+     */
+    #[Test]
+    public function aPromotedKeyReadsTheVerdictOfItsOwnPush(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([
+            $this->confirmedResponse('root-kid-1', self::FIXTURE_KID, 'https://www.example.com', self::DEFAULT_HOSTS, 'base_host_unknown'),
+            $this->confirmedResponse('root-kid-1', 'new-kid', 'https://www.example.com', self::DEFAULT_HOSTS, 'accepted'),
+        ]);
+        $service->push();
+        self::assertFalse($service->getAnsweredConnectionVerdict());
+
+        self::assertTrue($service->rotateKeyPair()->successful);
+        self::assertNotSame(self::FIXTURE_KID, $this->createKeyPairService()->getKeyId(), 'the new key is live');
+
+        self::assertTrue($service->getAnsweredConnectionVerdict());
+    }
+
+    /**
+     * The push result must never depend on the cache.
+     */
+    #[Test]
+    public function anUnavailableVerdictCacheNeitherBreaksThePushNorTheRead(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->with(self::stringContains('verdict could not be remembered'));
+        $service = $this->createServiceWithFixtureKeyPair([$this->acceptedResponse()], logger: $logger);
+        $this->setProtectedProperty($service, 'connectionVerdictCache', $this->connectionVerdictCacheOverAFailingBackend());
+
+        $result = $service->push();
+
+        self::assertTrue($result->successful);
+        self::assertSame('accepted', $result->hostsResult);
+        self::assertSame('confirmed', $service->getPushStatus()['status'], 'the push was recorded all the same');
+        self::assertNull($service->getAnsweredConnectionVerdict(), 'an unreadable cache reads as no verdict');
+    }
+
+    #[Test]
+    public function aKeylessInstallationHasNoConnectionVerdict(): void
+    {
+        self::assertNull($this->createService([])->getAnsweredConnectionVerdict());
     }
 
     /**
@@ -1933,8 +2179,27 @@ class AgentSigningKeyPushServiceTest extends TestCase
         $this->setProtectedProperty($service, 'logger', $logger ?? $this->createMock(LoggerInterface::class));
         $this->setProtectedProperty($service, 'apiKey', 'test-api-key');
         $this->setProtectedProperty($service, 'externalApiDomain', $externalApiDomain);
+        $this->setProtectedProperty($service, 'connectionVerdictCache', $this->connectionVerdictCache);
 
         return $service;
+    }
+
+    private function acceptedResponse(): Response
+    {
+        return $this->confirmedResponse('root-kid-1', self::FIXTURE_KID, 'https://www.example.com', self::DEFAULT_HOSTS, 'accepted');
+    }
+
+    /**
+     * A VariableFrontend over a backend whose reads and writes throw the way the file backend
+     * does on an unwritable or full Data/Temporary.
+     */
+    private function connectionVerdictCacheOverAFailingBackend(): VariableFrontend
+    {
+        $backend = $this->createMock(BackendInterface::class);
+        $backend->method('get')->willThrowException(new CacheException('the cache backend is unavailable'));
+        $backend->method('set')->willThrowException(new CacheException('the cache backend is unavailable'));
+
+        return new VariableFrontend('NEOSidekick_AiAssistant_ConnectionVerdict', $backend);
     }
 
     private function createInternalHelper(string $pluginVersion): NEOSidekickInternalHelper

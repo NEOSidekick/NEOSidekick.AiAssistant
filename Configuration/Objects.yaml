@@ -17,3 +17,13 @@ NEOSidekick\AiAssistant\Service\AgentEndpointThrottle:
         arguments:
           1:
             value: NEOSidekick_AiAssistant_RefreshThrottle
+
+NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService:
+  properties:
+    connectionVerdictCache:
+      object:
+        factoryObjectName: Neos\Flow\Cache\CacheManager
+        factoryMethodName: getCache
+        arguments:
+          1:
+            value: NEOSidekick_AiAssistant_ConnectionVerdict

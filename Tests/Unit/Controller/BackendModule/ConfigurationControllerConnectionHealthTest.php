@@ -9,7 +9,6 @@ use Neos\Flow\Mvc\FlashMessage\FlashMessageContainer;
 use Neos\Flow\Security\Context as SecurityContext;
 use Neos\Fusion\View\FusionView;
 use NEOSidekick\AiAssistant\Controller\BackendModule\ConfigurationController;
-use NEOSidekick\AiAssistant\Dto\AgentSigningKeyPushResult;
 use NEOSidekick\AiAssistant\EelHelper\NEOSidekickInternalHelper;
 use NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService;
 use NEOSidekick\AiAssistant\Service\AgentTokenService;
@@ -22,41 +21,44 @@ use RuntimeException;
 /**
  * The Configuration module says one line about the connection to NEOSidekick only when it needs
  * attention, and links to the key management module for everything that can be done about it.
- * Load-bearing: only an administrator's render pushes, and the push keeps its 60 s throttle - so
- * a skipped push renders the line from the record. That the push never mints a keypair and never
- * throws is the push service's promise ({@see AgentSigningKeyPushService::pushExistingKey}).
+ * Load-bearing: the render never pushes. It shows what NEOSidekick answered to the last push made
+ * elsewhere ({@see AgentSigningKeyPushService::getAnsweredConnectionVerdict}), and the recorded
+ * push status when there is no such answer - so a push that timed out can never raise the line.
  */
 class ConfigurationControllerConnectionHealthTest extends TestCase
 {
     #[Test]
-    public function anAcceptedHostSetIsHealthy(): void
+    public function theRenderNeverPushes(): void
     {
-        $assigned = $this->renderIndex(
-            true,
-            $this->pushService('confirmed', AgentSigningKeyPushResult::success('confirmed', 'kid', 'AA:BB', 'root-kid', 'https://www.example.com', ['https://www.example.com'], 'accepted'))
-        );
+        foreach ([true, false] as $isAdministrator) {
+            $pushService = $this->pushService('confirmed', null);
+            $pushService->expects(self::never())->method('pushExistingKey');
+            $pushService->expects(self::never())->method('pushIfNecessary');
+            $pushService->expects(self::never())->method('push');
 
-        self::assertTrue($assigned['connectionHealth']);
+            $assigned = $this->renderIndex($isAdministrator, $pushService);
+
+            self::assertTrue($assigned['connectionHealth']);
+        }
     }
 
     /**
-     * The module has no vocabulary for the difference; the key management module does.
+     * The answer is newer than the record, and knows what the record does not: a refused host set.
      */
     #[Test]
-    public function anyOtherVerdictNeedsAttention(): void
+    public function theAnsweredVerdictDecidesWhateverTheRecordSays(): void
     {
-        foreach (['base_host_unknown', 'expired', 'invalid_signature', 'empty'] as $hostsResult) {
-            $assigned = $this->renderIndex(
-                true,
-                $this->pushService('confirmed', AgentSigningKeyPushResult::success('confirmed', 'kid', 'AA:BB', 'root-kid', 'https://www.example.com', ['https://www.example.com'], $hostsResult))
-            );
+        foreach (['none', 'pending', 'revoked', 'confirmed', 'reenrolled'] as $recordedStatus) {
+            $healthy = $this->renderIndex(true, $this->pushService($recordedStatus, true));
+            self::assertTrue($healthy['connectionHealth'], $recordedStatus);
 
-            self::assertFalse($assigned['connectionHealth'], $hostsResult);
+            $attention = $this->renderIndex(true, $this->pushService($recordedStatus, false));
+            self::assertFalse($attention['connectionHealth'], $recordedStatus);
         }
     }
 
     #[Test]
-    public function aSkippedPushFallsBackToTheRecordedRegistration(): void
+    public function withoutAnAnsweredVerdictTheRecordedRegistrationDecides(): void
     {
         $assigned = $this->renderIndex(true, $this->pushService('confirmed', null));
         self::assertTrue($assigned['connectionHealth']);
@@ -68,40 +70,6 @@ class ConfigurationControllerConnectionHealthTest extends TestCase
             $unconfirmed = $this->renderIndex(true, $this->pushService($recordedStatus, null));
             self::assertFalse($unconfirmed['connectionHealth'], $recordedStatus);
         }
-    }
-
-    /**
-     * The record is older than the answer just received.
-     */
-    #[Test]
-    public function aPushThatRanAndWasNotAcceptedNeedsAttentionWhateverTheRecordSays(): void
-    {
-        foreach ([
-            'the push failed' => AgentSigningKeyPushResult::failure('Connection timed out'),
-            'no verdict echoed' => AgentSigningKeyPushResult::success('confirmed', 'kid', 'AA:BB', 'root-kid', 'https://www.example.com'),
-            'the host set was refused' => AgentSigningKeyPushResult::success('confirmed', 'kid', 'AA:BB', 'root-kid', 'https://www.example.com', ['https://www.example.com'], 'base_host_unknown'),
-        ] as $case => $pushResult) {
-            $assigned = $this->renderIndex(true, $this->pushService('confirmed', $pushResult));
-
-            self::assertFalse($assigned['connectionHealth'], $case);
-        }
-    }
-
-    /**
-     * The module is open to every editor and the push transmits this installation's identity.
-     */
-    #[Test]
-    public function onlyAnAdministratorPushesOnTheRender(): void
-    {
-        $pushService = $this->pushService('confirmed', AgentSigningKeyPushResult::success('confirmed', 'kid', 'AA:BB', 'root-kid', 'https://www.example.com', ['https://www.example.com'], 'accepted'));
-        $pushService->expects(self::once())->method('pushExistingKey')->with(false);
-        $this->renderIndex(true, $pushService);
-
-        $editorPushService = $this->pushService('confirmed', null);
-        $editorPushService->expects(self::never())->method('pushExistingKey');
-        $assigned = $this->renderIndex(false, $editorPushService);
-
-        self::assertTrue($assigned['connectionHealth'], 'the editor still sees the recorded state');
     }
 
     #[Test]
@@ -119,11 +87,11 @@ class ConfigurationControllerConnectionHealthTest extends TestCase
     /**
      * @return AgentSigningKeyPushService&\PHPUnit\Framework\MockObject\MockObject
      */
-    private function pushService(string $recordedStatus, ?AgentSigningKeyPushResult $pushResult): AgentSigningKeyPushService
+    private function pushService(string $recordedStatus, ?bool $answeredVerdict): AgentSigningKeyPushService
     {
         $pushService = $this->createMock(AgentSigningKeyPushService::class);
         $pushService->method('getPushStatus')->willReturn(['status' => $recordedStatus, 'pushedAt' => '']);
-        $pushService->method('pushExistingKey')->willReturn($pushResult);
+        $pushService->method('getAnsweredConnectionVerdict')->willReturn($answeredVerdict);
 
         return $pushService;
     }

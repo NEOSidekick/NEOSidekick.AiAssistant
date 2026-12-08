@@ -36,8 +36,7 @@ use ReflectionProperty;
 /**
  * A multi-site - one installation, one key, one Neos site per host - against the real host
  * collector and the real Domain records: what the push labels the installation with and which
- * hosts it vouches for from each host, and what the Configuration module's panel says on each
- * host, with NEOSidekick stubbed.
+ * hosts it vouches for from each host, with NEOSidekick stubbed.
  *
  * `example.com` and `example2.com` are the two sites' Domain records (https, no port);
  * `www.example.com` is an alias Neos serves by suffix match without a record of its own.
@@ -145,44 +144,51 @@ class AgentSigningKeyPushMultiSiteTest extends FunctionalTestCase
     }
 
     /**
-     * Opening the module on a host pushes (forced past the daily cache) and labels the
-     * installation with that host: what NEOSidekick is told is derived from the host the
-     * administrator is on, not from the site that happens to be first.
+     * The push the key management module makes on its render labels the installation with the
+     * host the administrator is on: what NEOSidekick is told is derived from that host, not from
+     * the site that happens to be first. The configuration module does not push at all.
      *
      * What the module then SAYS about the answer is the key management module's business
      * ({@see \NEOSidekick\AiAssistant\Tests\Unit\Controller\BackendModule\KeyManagementControllerTest}).
      */
     #[Test]
-    public function openingTheModuleOnEachHostPushesThatHostsLabelAndTheWholeHostSet(): void
+    public function theKeyManagementPushOnEachHostLabelsThatHostAndSendsTheWholeHostSet(): void
     {
         $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
         $storedSet = ['https://example.com', 'https://example2.com'];
 
         $this->stubNeosidekick([$this->confirmedResponse($storedSet)]);
         $this->getModuleIndexOn('example.com');
-        self::assertCount(1, $this->requestHistory, 'opening the module pushed');
+        self::assertCount(0, $this->requestHistory, 'opening the configuration module does not push');
+        $this->pushFromTheKeyManagementModule();
+        self::assertCount(1, $this->requestHistory);
         self::assertSame('https://example.com', $this->lastRequestBody()['domain']);
         self::assertSame(['https://example.com', 'https://example2.com'], $this->lastRequestBody()['hosts']);
 
         $this->seedSigningKeyRecord();
         $this->stubNeosidekick([$this->confirmedResponse($storedSet)]);
-        $this->getModuleIndexOn('example2.com');
+        $this->activateRequestOn('example2.com');
+        $this->pushFromTheKeyManagementModule();
         self::assertSame('https://example2.com', $this->lastRequestBody()['domain']);
 
         $this->seedSigningKeyRecord();
         $this->stubNeosidekick([$this->confirmedResponse($storedSet, 'base_host_unknown')]);
-        $this->getModuleIndexOn('www.example.com');
+        $this->activateRequestOn('www.example.com');
+        $this->pushFromTheKeyManagementModule();
         self::assertSame('https://www.example.com', $this->lastRequestBody()['domain'], 'an alias Neos serves without a Domain record of its own');
         self::assertSame(['https://www.example.com', 'https://example.com', 'https://example2.com'], $this->lastRequestBody()['hosts'], 'the request host leads');
+
+        self::assertStringContainsString('data-connection-health="attention"', $this->getModuleIndexOn('www.example.com'), 'the alias was refused');
+        self::assertStringNotContainsString('data-connection-health', $this->getModuleIndexOn('example.com'), 'the canonical host is not');
     }
 
     /**
-     * Within a minute of a successful push the configuration module's forced push is throttled -
-     * a reload storm is not a push storm. The key management module is the way past it: its push
-     * bypasses the throttle, because the page exists to produce a fresh verdict.
+     * Reloading the configuration module never pushes - it shows the last answered push. The key
+     * management module is the place for a fresh verdict: its push bypasses the throttle that
+     * holds every other forced push within a minute of a success.
      */
     #[Test]
-    public function theThrottleHoldsTheModuleReloadButNotTheKeyManagementPush(): void
+    public function theConfigurationModuleNeverPushesAndTheKeyManagementPushIsNotThrottled(): void
     {
         $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
         $this->stubNeosidekick([$this->confirmedResponse(['https://example.com']), $this->confirmedResponse(['https://example.com'])]);
@@ -190,12 +196,26 @@ class AgentSigningKeyPushMultiSiteTest extends FunctionalTestCase
         $this->getModuleIndexOn('example2.com');
         $this->getModuleIndexOn('example2.com');
 
-        self::assertCount(1, $this->requestHistory, 'the second load is throttled');
+        self::assertCount(0, $this->requestHistory, 'no render pushed');
 
-        $bypassed = $this->objectManager->get(AgentSigningKeyPushService::class)->pushIfNecessary(true, true);
+        $this->pushFromTheKeyManagementModule();
+        self::assertCount(1, $this->requestHistory);
 
-        self::assertNotNull($bypassed, 'the key management push is not throttled');
+        $pushService = $this->objectManager->get(AgentSigningKeyPushService::class);
+        self::assertNull($pushService->pushIfNecessary(true), 'a forced push is throttled after a success');
+        self::assertCount(1, $this->requestHistory);
+
+        self::assertNotNull($pushService->pushIfNecessary(true, true), 'the key management push is not throttled');
         self::assertCount(2, $this->requestHistory);
+    }
+
+    /**
+     * The push {@see \NEOSidekick\AiAssistant\Controller\BackendModule\KeyManagementController}
+     * makes when it renders, on the active request's host.
+     */
+    private function pushFromTheKeyManagementModule(): void
+    {
+        self::assertNotNull($this->objectManager->get(AgentSigningKeyPushService::class)->pushExistingKey(true));
     }
 
     /**
@@ -264,6 +284,7 @@ class AgentSigningKeyPushMultiSiteTest extends FunctionalTestCase
             'logger' => $this->createMock(LoggerInterface::class),
             'apiKey' => 'test-api-key',
             'externalApiDomain' => 'https://api.neosidekick.test',
+            'connectionVerdictCache' => $this->createConnectionVerdictCache(),
         ] as $propertyName => $value) {
             $property = new ReflectionProperty(AgentSigningKeyPushService::class, $propertyName);
             $property->setAccessible(true);

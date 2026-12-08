@@ -9,3 +9,10 @@
 # throttle triggers by lottery on every ~1000th counted rejection.
 'NEOSidekick_AiAssistant_RefreshThrottle':
   frontend: Neos\Cache\Frontend\VariableFrontend
+
+# What NEOSidekick last answered to a signing-key push, one entry per key; the configuration
+# module reads it instead of pushing. Default backend on purpose: the entries are per-node and
+# cheap to lose - without one the module's connection line falls back to the recorded push
+# status until the next answered push.
+'NEOSidekick_AiAssistant_ConnectionVerdict':
+  frontend: Neos\Cache\Frontend\VariableFrontend

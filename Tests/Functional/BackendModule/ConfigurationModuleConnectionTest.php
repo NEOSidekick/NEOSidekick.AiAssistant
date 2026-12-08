@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace NEOSidekick\AiAssistant\Tests\Functional\BackendModule;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\ServerRequest;
+use Neos\Flow\Cache\CacheManager;
 use Neos\Flow\I18n\Locale;
+use Neos\Flow\ObjectManagement\DependencyInjection\DependencyProxy;
 use Neos\Flow\I18n\Service as I18nService;
 use Neos\Flow\Mvc\ActionRequest;
 use Neos\Flow\Mvc\ActionResponse;
@@ -156,9 +160,57 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
         $output = $this->getModuleIndex();
 
         self::assertSame(0, $this->countSigningKeyRecords(), 'rendering the module must never mint a key');
-        self::assertCount(0, $this->requestHistory, 'and the forced push does not run without a key');
+        self::assertCount(0, $this->requestHistory, 'and the render does not push');
         self::assertStringContainsString('<iframe', $output, 'the module renders all the same');
         self::assertStringContainsString('href="/neos/ai-assistant/keyManagement"', $output, 'the attention line links to the key management module, not into this one');
+    }
+
+    /**
+     * The render does not push; it shows what NEOSidekick answered to the last push made
+     * elsewhere. A push whose answer never arrived - the backend may well have accepted it -
+     * therefore leaves a healthy page healthy.
+     */
+    #[Test]
+    public function theRenderShowsTheLastAnsweredPushAndNeverPushesItself(): void
+    {
+        $this->authenticateAccount($this->createBackendAccount('Neos.Neos:Administrator'));
+        $this->stubNeosidekick([
+            $this->confirmedResponse('root-kid-1', 'fixture-kid', 'accepted'),
+            new ConnectException('Connection timed out', new Request('POST', 'https://api.neosidekick.test')),
+            $this->confirmedResponse('root-kid-1', 'fixture-kid', 'base_host_unknown'),
+        ]);
+        $pushService = $this->objectManager->get(AgentSigningKeyPushService::class);
+
+        self::assertStringContainsString('data-connection-health="attention"', $this->getModuleIndex(), 'a key nobody pushed yet');
+        self::assertCount(0, $this->requestHistory, 'the render did not push');
+
+        self::assertTrue($pushService->push()->successful);
+        self::assertStringNotContainsString('data-connection-health', $this->getModuleIndex(), 'the accepted push');
+
+        self::assertFalse($pushService->push()->successful, 'the answer was lost');
+        self::assertStringNotContainsString('data-connection-health', $this->getModuleIndex(), 'a lost answer is not a problem with the connection');
+
+        self::assertTrue($pushService->push()->successful);
+        self::assertStringContainsString('data-connection-health="attention"', $this->getModuleIndex(), 'a refused host set, which the record does not know');
+        self::assertCount(3, $this->requestHistory, 'no render added a push');
+    }
+
+    /**
+     * Both guards around the cache would swallow a missing injection silently.
+     */
+    #[Test]
+    public function thePushServiceIsWiredToTheConnectionVerdictCache(): void
+    {
+        $pushService = $this->objectManager->get(AgentSigningKeyPushService::class);
+        $property = new ReflectionProperty(AgentSigningKeyPushService::class, 'connectionVerdictCache');
+        $property->setAccessible(true);
+        $lazyCache = $property->getValue($pushService);
+        if ($lazyCache instanceof DependencyProxy) {
+            $lazyCache->_activateDependency();
+        }
+        $cache = $property->getValue($pushService);
+
+        self::assertSame($this->objectManager->get(CacheManager::class)->getCache('NEOSidekick_AiAssistant_ConnectionVerdict'), $cache);
     }
 
     /**
@@ -293,6 +345,7 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
             'logger' => $this->createMock(LoggerInterface::class),
             'apiKey' => 'test-api-key',
             'externalApiDomain' => 'https://api.neosidekick.test',
+            'connectionVerdictCache' => $this->createConnectionVerdictCache(),
         ] as $propertyName => $value) {
             $property = new ReflectionProperty(AgentSigningKeyPushService::class, $propertyName);
             $property->setAccessible(true);
@@ -322,13 +375,14 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
         return $account;
     }
 
-    private function confirmedResponse(string $installRootKid, string $kid): Response
+    private function confirmedResponse(string $installRootKid, string $kid, ?string $hostsResult = null): Response
     {
-        return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode(array_filter([
             'status' => 'confirmed',
             'kid' => $kid,
             'fingerprint' => 'AA:BB',
             'install_root_kid' => $installRootKid,
-        ], JSON_THROW_ON_ERROR));
+            'hosts_result' => $hostsResult,
+        ]), JSON_THROW_ON_ERROR));
     }
 }

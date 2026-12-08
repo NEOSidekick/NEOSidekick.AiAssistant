@@ -19,6 +19,7 @@ use Neos\Neos\Domain\Repository\DomainRepository;
 use Neos\Neos\Domain\Repository\SiteRepository;
 use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
 use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
+use NEOSidekick\AiAssistant\Service\Traits\NodeTimestampExtractionTrait;
 use NEOSidekick\AiAssistant\Service\Traits\PropertyExtractionTrait;
 use Psr\Log\LoggerInterface;
 
@@ -33,10 +34,13 @@ use Psr\Log\LoggerInterface;
 class DocumentNodeListExtractor
 {
     use PropertyExtractionTrait;
+    use NodeTimestampExtractionTrait;
 
     private const DOCUMENT_TYPE = 'Neos.Neos:Document';
     private const SITE_TYPE = 'Neos.Neos:Site';
     private const SITES_ROOT_TYPE = 'Neos.Neos:Sites';
+    private const SORTABLE_FIELDS = ['creationDateTime', 'lastModificationDateTime', 'lastPublicationDateTime'];
+    private const SORT_DIRECTIONS = ['asc', 'desc'];
 
     /**
      * Properties to include in the document list response.
@@ -94,8 +98,11 @@ class DocumentNodeListExtractor
      * @param int $depth Maximum traversal depth (-1 = unlimited)
      * @param string|null $requestHost Host of the incoming request, used when no site node name is given
      * @param bool $includeContentDimensions Also describe the content dimensions of this installation, for a caller that has to choose one
+     * @param string|null $sortBy Timestamp to sort the documents by instead of tree order: creationDateTime, lastModificationDateTime or lastPublicationDateTime
+     * @param string $sortDirection "desc" (newest first) or "asc"; only read together with $sortBy
      * @return array
      * @throws InvalidContentDimensionsException When the dimensions are not configured on this site
+     * @throws \InvalidArgumentException When $sortBy or $sortDirection is not one of the allowed values
      */
     public function extract(
         string $workspace = 'live',
@@ -104,8 +111,11 @@ class DocumentNodeListExtractor
         string $nodeTypeFilter = self::DOCUMENT_TYPE,
         int $depth = -1,
         ?string $requestHost = null,
-        bool $includeContentDimensions = false
+        bool $includeContentDimensions = false,
+        ?string $sortBy = null,
+        string $sortDirection = 'desc'
     ): array {
+        $this->assertValidSorting($sortBy, $sortDirection);
         $site = $this->siteService->findSiteOfRequest($siteNodeName, $requestHost);
         $dimensionSpacePoint = $this->contentDimensionResolver->resolve($dimensions, 'dimensions', $site);
         $contentRepository = $this->contentRepositoryProvider->getContentRepository();
@@ -138,15 +148,27 @@ class DocumentNodeListExtractor
         // inflate the reported depth. Nodes at the depth boundary still need their child documents
         // for childDocumentCount, so the query goes one level deeper than requested.
         // PHP_INT_MAX is effectively unlimited (and "+ 1" would overflow to float)
-        $subtree = $subgraph->findSubtree($siteNode->aggregateId, FindSubtreeFilter::create(
+        $subtreeFilter = FindSubtreeFilter::create(
             nodeTypes: self::DOCUMENT_TYPE,
             maximumLevels: ($depth >= 0 && $depth < PHP_INT_MAX) ? $depth + 1 : null
-        ));
+        );
+        $subtree = $subgraph->findSubtree($siteNode->aggregateId, $subtreeFilter);
 
         $documents = [];
         if ($subtree !== null) {
+            $liveSubgraph = $workspaceObject->workspaceName->isLive()
+                ? $subgraph
+                : $contentRepository->getContentGraph(WorkspaceName::forLive())->getSubgraph($dimensionSpacePoint, NodeVisibility::excludeRemoved());
+            $liveSubtree = $liveSubgraph === $subgraph ? $subtree : $liveSubgraph->findSubtree($siteNode->aggregateId, $subtreeFilter);
+            $liveNodes = [];
+            if ($liveSubtree !== null) {
+                $this->indexNodesOfSubtree($liveSubtree, $liveNodes);
+            }
             $sitePath = $this->tryRetrieveNodePath($subgraph, $subtree->node);
-            $this->collectDocuments($contentRepository, $subtree, $nodeTypeFilter, $depth, $sitePath, $documents);
+            $this->collectDocuments($contentRepository, $subtree, $nodeTypeFilter, $depth, $sitePath, $liveSubgraph, $liveNodes, $documents);
+        }
+        if ($sortBy !== null) {
+            $documents = $this->sortDocuments($documents, $sortBy, $sortDirection);
         }
 
         return [
@@ -160,6 +182,7 @@ class DocumentNodeListExtractor
             ],
             'availableSites' => $this->describeSiteNodes($availableSiteNodes),
             ...($includeContentDimensions ? ['contentDimensions' => $this->contentDimensionResolver->describeConfiguration($site)] : []),
+            ...($sortBy !== null ? ['sortBy' => $sortBy, 'sortDirection' => $sortDirection] : []),
             'documents' => $documents,
             'documentCount' => count($documents),
         ];
@@ -264,6 +287,8 @@ class DocumentNodeListExtractor
      * Paths are built incrementally from the subtree structure (parent path + node name) instead
      * of one retrieveNodePath() query per document; a nameless ancestor makes the whole branch's
      * paths unresolvable, matching retrieveNodePath()'s behavior.
+     *
+     * @param array<string, Node> $liveNodes The documents of the live workspace, by node aggregate id
      */
     private function collectDocuments(
         ContentRepository $contentRepository,
@@ -271,6 +296,8 @@ class DocumentNodeListExtractor
         string $nodeTypeFilter,
         int $maxDepth,
         ?string $path,
+        ContentSubgraphInterface $liveSubgraph,
+        array $liveNodes,
         array &$documents
     ): void {
         // The subtree was queried one level deeper than requested (for childDocumentCount)
@@ -280,20 +307,22 @@ class DocumentNodeListExtractor
 
         $node = $subtree->node;
         if ($contentRepository->getNodeTypeManager()->getNodeType($node->nodeTypeName)?->isOfType($nodeTypeFilter) === true) {
-            $documents[] = $this->extractDocumentData($node, $subtree->level, $path, count($subtree->children));
+            // A document the live tree has elsewhere, e.g. after an unpublished move, is looked up on its own
+            $liveNode = $liveNodes[$node->aggregateId->value] ?? $liveSubgraph->findNodeById($node->aggregateId);
+            $documents[] = $this->extractDocumentData($node, $liveNode, $subtree->level, $path, count($subtree->children));
         }
 
         foreach ($subtree->children as $childSubtree) {
             $childName = $childSubtree->node->name?->value;
             $childPath = ($path !== null && $childName !== null) ? $path . '/' . $childName : null;
-            $this->collectDocuments($contentRepository, $childSubtree, $nodeTypeFilter, $maxDepth, $childPath, $documents);
+            $this->collectDocuments($contentRepository, $childSubtree, $nodeTypeFilter, $maxDepth, $childPath, $liveSubgraph, $liveNodes, $documents);
         }
     }
 
     /**
      * Extract data from a single document node.
      */
-    private function extractDocumentData(Node $node, int $depth, ?string $path, int $childDocumentCount): array
+    private function extractDocumentData(Node $node, ?Node $liveNode, int $depth, ?string $path, int $childDocumentCount): array
     {
         return [
             'identifier' => $node->aggregateId->value,
@@ -310,7 +339,71 @@ class DocumentNodeListExtractor
             'isHidden' => $node->tags->withoutInherited()->contain(NeosSubtreeTag::disabled()),
             // "hidden in index" is a regular node property in Neos 9 (see Neos.Neos:Mixin.Document)
             'isHiddenInMenu' => (bool)$node->getProperty('hiddenInMenu'),
+            ...$this->extractTimestamps($node, $liveNode),
         ];
+    }
+
+    /**
+     * @param array<string, Node> $nodes
+     */
+    private function indexNodesOfSubtree(Subtree $subtree, array &$nodes): void
+    {
+        $nodes[$subtree->node->aggregateId->value] = $subtree->node;
+        foreach ($subtree->children as $childSubtree) {
+            $this->indexNodesOfSubtree($childSubtree, $nodes);
+        }
+    }
+
+    /**
+     * @throws \InvalidArgumentException
+     */
+    private function assertValidSorting(?string $sortBy, string $sortDirection): void
+    {
+        if ($sortBy === null) {
+            return;
+        }
+
+        if (!in_array($sortBy, self::SORTABLE_FIELDS, true)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Cannot sort by "%s". Allowed values for sortBy: %s',
+                $sortBy,
+                implode(', ', self::SORTABLE_FIELDS)
+            ), 1795766400);
+        }
+
+        if (!in_array($sortDirection, self::SORT_DIRECTIONS, true)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Unknown sortDirection "%s". Allowed values: %s',
+                $sortDirection,
+                implode(', ', self::SORT_DIRECTIONS)
+            ), 1795766401);
+        }
+    }
+
+    /**
+     * Sorts the flat document list by one of its timestamps. Documents without a value (never
+     * published) come last in both directions; documents with the same value keep tree order.
+     *
+     * @param array<int, array<string, mixed>> $documents
+     * @return array<int, array<string, mixed>>
+     */
+    private function sortDocuments(array $documents, string $sortBy, string $sortDirection): array
+    {
+        $factor = $sortDirection === 'asc' ? 1 : -1;
+
+        usort($documents, static function (array $left, array $right) use ($sortBy, $factor): int {
+            $leftValue = $left[$sortBy];
+            $rightValue = $right[$sortBy];
+
+            if ($leftValue === null || $rightValue === null) {
+                return ($leftValue === null) <=> ($rightValue === null);
+            }
+
+            // Compared as points in time: the offsets of two ISO strings differ across a DST change.
+            return $factor * (strtotime($leftValue) <=> strtotime($rightValue));
+        });
+
+        return $documents;
     }
 
     /**

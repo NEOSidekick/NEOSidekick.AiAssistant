@@ -9,6 +9,7 @@ use Neos\ContentRepository\Core\Feature\NodeMove\Command\MoveNodeAggregate;
 use Neos\ContentRepository\Core\Feature\NodeMove\Dto\RelationDistributionStrategy;
 use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
+use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
@@ -22,9 +23,9 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Patches applied in a specialization (e.g. de_CH, which falls back to de) must not reach into the
- * generalization: the properties of a fallback node are stored in the generalization, and a move takes
- * every variant of a node along. Such a batch is refused, naming every such node at once. Hiding and
- * deleting stay within the requested dimension and are applied.
+ * generalization: the properties of a fallback node are stored in the generalization, and a page is
+ * moved in every dimension. Such a batch is refused, naming every such node at once. Hiding, deleting
+ * and moving content stay within the requested dimension and are applied.
  *
  * Content of the page, as seen in the specialization:
  *
@@ -33,6 +34,9 @@ use PHPUnit\Framework\Attributes\Test;
  * - `text-special-only`  exists in the specialization only
  * - `container-variant`  has its own variant in the specialization; its child `text-inner` exists in
  *                        the generalization only
+ *
+ * Below the site, next to this page and `other-page`: `page-fallback` exists in the generalization only,
+ * `page-variant` has its own variant in the specialization.
  *
  * Uses the distribution's language specialization pair (e.g. Neos.Demo: en_US → en_UK); skips when the
  * hosting distribution configures none.
@@ -67,10 +71,14 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
 
         $pageId = $this->createNode($site->aggregateId, self::PAGE_NODE_TYPE, $this->generalization, ['title' => 'Patch', 'uriPathSegment' => 'patch-page']);
         $otherPageId = $this->createNode($site->aggregateId, self::PAGE_NODE_TYPE, $this->generalization, ['title' => 'Other', 'uriPathSegment' => 'other-page']);
+        $this->ids['other-page'] = $otherPageId;
+        $this->ids['page-fallback'] = $this->createNode($site->aggregateId, self::PAGE_NODE_TYPE, $this->generalization, ['title' => 'Fallback', 'uriPathSegment' => 'page-fallback']);
+        $this->ids['page-variant'] = $this->createNode($site->aggregateId, self::PAGE_NODE_TYPE, $this->generalization, ['title' => 'Variant', 'uriPathSegment' => 'page-variant']);
         $generalSubgraph = $this->subgraph('live', $this->generalization);
+        $this->createLanguageVariant($generalSubgraph->findNodeById($this->ids['page-variant']), $this->specialization);
         $mainId = $generalSubgraph->findNodeByPath(NodeName::fromString('main'), $pageId)->aggregateId;
 
-        $this->ids = [
+        $this->ids += [
             'main' => $mainId,
             'other-main' => $generalSubgraph->findNodeByPath(NodeName::fromString('main'), $otherPageId)->aggregateId,
             'text-fallback' => $this->createNode($mainId, self::TEXT_NODE_TYPE, $this->generalization, ['text' => 'general only']),
@@ -86,13 +94,13 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function fallbackNodesCannotBeUpdatedOrMovedAndAreNamedTogether(): void
+    public function fallbackNodesCannotBeUpdatedAndFallbackPagesNotMovedAndAreNamedTogether(): void
     {
         $result = $this->applyPatches([
             ['operation' => 'updateNode', 'nodeId' => $this->ids['text-variant']->value, 'properties' => ['text' => 'changed']],
             ['operation' => 'updateNode', 'nodeId' => $this->ids['text-fallback']->value, 'properties' => ['text' => 'changed']],
-            ['operation' => 'moveNode', 'nodeId' => $this->ids['text-fallback']->value, 'targetNodeId' => $this->ids['text-variant']->value, 'position' => 'after'],
-            ['operation' => 'moveNode', 'nodeId' => $this->ids['text-inner']->value, 'targetNodeId' => $this->ids['main']->value, 'position' => 'into'],
+            ['operation' => 'updateNode', 'nodeId' => $this->ids['text-fallback']->value, 'properties' => ['text' => 'changed again']],
+            ['operation' => 'moveNode', 'nodeId' => $this->ids['page-fallback']->value, 'targetNodeId' => $this->ids['other-page']->value, 'position' => 'into'],
         ]);
 
         $this->assertFalse($result->isSuccess(), json_encode($result));
@@ -107,7 +115,7 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
         $this->assertSame(
             'Not applied, because these changes would affect other content dimensions: '
             . '"' . $this->ids['text-fallback']->value . '"' . $fallbackReason . '; '
-            . '"' . $this->ids['text-inner']->value . '"' . $fallbackReason . '. Resend the batch without them.',
+            . '"' . $this->ids['page-fallback']->value . '"' . $fallbackReason . '. Resend the batch without them.',
             $result->getError()->getMessage()
         );
 
@@ -191,57 +199,104 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
     }
 
     /**
-     * Unlike on Neos 8, the children of a moved node stay inside it in every dimension: a child is
-     * related to its parent node aggregate, not to a path.
+     * Content is moved with the strategy `scatter`, like in the Neos UI. Unlike on Neos 8, the children of
+     * a moved node stay inside it in every dimension: a child is related to its parent node aggregate,
+     * not to a path.
      */
     #[Test]
-    public function aContainerMovedToAnotherParentKeepsItsFallbackChildrenInEveryDimension(): void
+    public function contentIsMovedToAnotherParentInTheRequestedDimensionOnly(): void
     {
         $result = $this->applyPatches([
             ['operation' => 'moveNode', 'nodeId' => $this->ids['container-variant']->value, 'targetNodeId' => $this->ids['other-main']->value, 'position' => 'into'],
+            ['operation' => 'moveNode', 'nodeId' => $this->ids['text-fallback']->value, 'targetNodeId' => $this->ids['other-main']->value, 'position' => 'into'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $specialSubgraph = $this->subgraph($this->currentUserWorkspace, $this->specialization);
+        $generalSubgraph = $this->subgraph($this->currentUserWorkspace, $this->generalization);
+        foreach (['container-variant', 'text-fallback'] as $nodeName) {
+            $this->assertTrue($specialSubgraph->findParentNode($this->ids[$nodeName])->aggregateId->equals($this->ids['other-main']), $nodeName . ' moved in the specialization');
+            $this->assertTrue($generalSubgraph->findParentNode($this->ids[$nodeName])->aggregateId->equals($this->ids['main']), $nodeName . ' stayed in the generalization');
+        }
+        foreach ([$specialSubgraph, $generalSubgraph] as $subgraph) {
+            $this->assertTrue($subgraph->findParentNode($this->ids['text-inner'])->aggregateId->equals($this->ids['container-variant']));
+        }
+        foreach (['text-fallback', 'text-inner'] as $nodeName) {
+            $this->assertTrue(
+                $specialSubgraph->findNodeById($this->ids[$nodeName])->originDimensionSpacePoint->toDimensionSpacePoint()->equals($this->dimensionSpacePoint($this->generalization)),
+                'No variant of ' . $nodeName . ' was created'
+            );
+        }
+    }
+
+    #[Test]
+    public function contentIsReorderedInTheRequestedDimensionOnly(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->ids['container-variant']->value, 'targetNodeId' => $this->ids['text-fallback']->value, 'position' => 'before'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame(
+            ['container-variant', 'text-fallback', 'text-variant', 'text-special-only'],
+            $this->childNamesOfMain($this->specialization)
+        );
+        $this->assertSame(['text-fallback', 'text-variant', 'container-variant'], $this->childNamesOfMain($this->generalization));
+        $this->assertTrue($this->subgraph($this->currentUserWorkspace, $this->specialization)->findParentNode($this->ids['text-inner'])->aggregateId->equals($this->ids['container-variant']));
+    }
+
+    /**
+     * Pages are moved with the strategy `gatherAll`, like in the Neos UI.
+     */
+    #[Test]
+    public function aPageIsMovedInEveryDimension(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->ids['page-variant']->value, 'targetNodeId' => $this->ids['other-page']->value, 'position' => 'into'],
         ]);
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
         foreach ([$this->specialization, $this->generalization] as $language) {
-            $subgraph = $this->subgraph($this->currentUserWorkspace, $language);
-            $this->assertTrue($subgraph->findParentNode($this->ids['text-inner'])->aggregateId->equals($this->ids['container-variant']), $language);
-            $this->assertTrue($subgraph->findNodeById($this->ids['text-inner'])->originDimensionSpacePoint->toDimensionSpacePoint()->equals($this->dimensionSpacePoint($this->generalization)), 'No variant was created');
+            $this->assertTrue(
+                $this->subgraph($this->currentUserWorkspace, $language)->findParentNode($this->ids['page-variant'])->aggregateId->equals($this->ids['other-page']),
+                $language
+            );
         }
-        $this->assertTrue($this->subgraph($this->currentUserWorkspace, $this->specialization)->findParentNode($this->ids['container-variant'])->aggregateId->equals($this->ids['other-main']));
-    }
-
-    #[Test]
-    public function aContainerWithFallbackChildrenCanBeReorderedWithinItsParent(): void
-    {
-        $result = $this->applyPatches([
-            ['operation' => 'moveNode', 'nodeId' => $this->ids['container-variant']->value, 'targetNodeId' => $this->ids['text-variant']->value, 'position' => 'before'],
-        ]);
-
-        $this->assertTrue($result->isSuccess(), json_encode($result));
-        $subgraph = $this->subgraph($this->currentUserWorkspace, $this->specialization);
-        $this->assertTrue($subgraph->findParentNode($this->ids['container-variant'])->aggregateId->equals($this->ids['main']));
-        $this->assertTrue($subgraph->findParentNode($this->ids['text-inner'])->aggregateId->equals($this->ids['container-variant']));
     }
 
     /**
-     * Why moving a fallback node is refused: the move the service issues takes the node along in the
-     * dimension it is shown from.
+     * Why moving a fallback page is refused: the move takes the page along in the dimension it is
+     * shown from.
      */
     #[Test]
-    public function withoutTheGuardMovingAFallbackNodeAlsoMovesItInTheDimensionItIsShownFrom(): void
+    public function withoutTheGuardMovingAFallbackPageAlsoMovesItInTheDimensionItIsShownFrom(): void
     {
         $this->contentRepository->handle(MoveNodeAggregate::create(
             WorkspaceName::fromString($this->currentUserWorkspace),
             $this->dimensionSpacePoint($this->specialization),
-            $this->ids['text-fallback'],
+            $this->ids['page-fallback'],
             RelationDistributionStrategy::STRATEGY_GATHER_ALL,
-            $this->ids['other-main']
+            $this->ids['other-page']
         ));
 
         $this->assertTrue(
-            $this->subgraph($this->currentUserWorkspace, $this->generalization)->findParentNode($this->ids['text-fallback'])->aggregateId->equals($this->ids['other-main']),
-            'The text left its page in the generalization'
+            $this->subgraph($this->currentUserWorkspace, $this->generalization)->findParentNode($this->ids['page-fallback'])->aggregateId->equals($this->ids['other-page']),
+            'The page was moved in the generalization'
         );
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function childNamesOfMain(string $language): array
+    {
+        $names = array_flip(array_map(static fn(NodeAggregateId $id): string => $id->value, $this->ids));
+        $childNames = [];
+        foreach ($this->subgraph($this->currentUserWorkspace, $language)->findChildNodes($this->ids['main'], FindChildNodesFilter::create()) as $childNode) {
+            $childNames[] = $names[$childNode->aggregateId->value];
+        }
+
+        return $childNames;
     }
 
     /**

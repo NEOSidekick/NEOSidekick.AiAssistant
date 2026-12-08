@@ -708,11 +708,16 @@ class NodePatchService
                 }
             }
 
+            // Like the Neos UI (MoveInto, MoveBefore, MoveAfter); the PatchValidator has refused an invalid option
+            $moveNodeStrategy = RelationDistributionStrategy::from(
+                $contentRepository->getNodeTypeManager()->getNodeType($node->nodeTypeName)?->getConfiguration('options.moveNodeStrategy')
+            );
+
             $contentRepository->handle(MoveNodeAggregate::create(
                 $subgraph->getWorkspaceName(),
                 $subgraph->getDimensionSpacePoint(),
                 $node->aggregateId,
-                RelationDistributionStrategy::STRATEGY_GATHER_ALL,
+                $moveNodeStrategy,
                 $newParentNode->aggregateId,
                 $newPrecedingSibling?->aggregateId,
                 $newSucceedingSibling?->aggregateId

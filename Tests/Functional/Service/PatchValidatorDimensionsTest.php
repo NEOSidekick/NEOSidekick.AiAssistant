@@ -93,7 +93,7 @@ class PatchValidatorDimensionsTest extends FunctionalTestCase
     }
 
     /**
-     * A move takes every variant along (STRATEGY_GATHER_ALL), so a page the batch creates in one language
+     * A page is moved in every dimension (moveNodeStrategy gatherAll), so a page the batch creates in one language
      * cannot take a page that also exists in another.
      */
     #[Test]
@@ -107,7 +107,7 @@ class PatchValidatorDimensionsTest extends FunctionalTestCase
         self::assertSame(1, $exception->getPatchIndex());
         self::assertSame($this->translatedPageId, $exception->getNodeId());
         self::assertStringStartsWith(
-            'Node "' . $this->translatedPageId . '" cannot be moved into "$section": a move takes every variant of the node along, and the target does not exist in ',
+            'Node "' . $this->translatedPageId . '" cannot be moved into "$section": the move takes the variants of the node along, and the target does not exist in ',
             $exception->getMessage()
         );
         self::assertStringContainsString($this->dimensionSpacePoint($this->generalization)->toJson(), $exception->getMessage());

@@ -339,6 +339,22 @@ class PatchValidatorTest extends FunctionalTestCase
         );
     }
 
+    #[Test]
+    public function aNodeWhoseTypeDeclaresNoValidMoveStrategyCannotBeMoved(): void
+    {
+        $exception = $this->expectFailure([
+            $this->create($this->siteMainId, 'NEOSidekick.AiAssistant.Testing:UnmovableContent', 'into', 'unmovable'),
+            ['operation' => 'moveNode', 'nodeId' => '$unmovable', 'targetNodeId' => $this->siteMainId, 'position' => 'into'],
+        ]);
+
+        self::assertSame(1, $exception->getPatchIndex());
+        self::assertSame('moveNode', $exception->getOperation());
+        self::assertSame(
+            'NodeType "NEOSidekick.AiAssistant.Testing:UnmovableContent" of "$unmovable" has an invalid configuration for option "moveNodeStrategy", so the node cannot be moved.',
+            $exception->getMessage()
+        );
+    }
+
     /**
      * A deleted ref stops being addressable: the pending node is dropped from the map, so the later
      * anchor on it hits the undefined-reference refusal.

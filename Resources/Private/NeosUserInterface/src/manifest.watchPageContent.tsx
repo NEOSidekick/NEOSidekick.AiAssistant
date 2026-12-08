@@ -13,31 +13,11 @@ function delay(timeInMilliseconds: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, timeInMilliseconds));
 }
 
-function resolveWorkspaceFromContextPath(contextPath?: string): string | null {
-    if (typeof contextPath !== 'string') {
-        return null;
-    }
-
-    const workspaceStart = contextPath.indexOf('@');
-    if (workspaceStart === -1) {
-        return null;
-    }
-
-    const dimensionStart = contextPath.indexOf(';', workspaceStart);
-    const workspace = contextPath.slice(
-        workspaceStart + 1,
-        dimensionStart === -1 ? undefined : dimensionStart
-    ).trim();
-
-    return workspace !== '' ? workspace : null;
-}
-
-function resolveCurrentWorkspace(state: any, currentDocumentNodePath?: string): string {
+function resolveCurrentWorkspace(state: any): string {
     const workspaceCandidates = [
         state?.cr?.workspaces?.currentWorkspaceName,
         state?.cr?.workspaces?.personalWorkspace?.name,
         state?.cr?.workspaces?.personalWorkspaceName,
-        resolveWorkspaceFromContextPath(currentDocumentNodePath),
     ];
 
     for (const workspaceCandidate of workspaceCandidates) {
@@ -65,7 +45,7 @@ export default (globalRegistry: object, store: Store, iFrameApiService: IFrameAp
             const previewUrl = state?.ui?.contentCanvas?.previewUrl
             const currentDocumentNode = contentService.getCurrentDocumentNode()
             const currentDocumentNodePath = currentDocumentNode?.contextPath
-            const currentWorkspace = resolveCurrentWorkspace(state, currentDocumentNodePath)
+            const currentWorkspace = resolveCurrentWorkspace(state)
             const activeContentDimensions = selectors.CR.ContentDimensions.active(state) || {};
             const documentRole = nodeTypesRegistry.getRole('document');
             if (!documentRole) {

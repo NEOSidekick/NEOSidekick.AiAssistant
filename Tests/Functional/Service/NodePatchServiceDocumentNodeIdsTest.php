@@ -125,7 +125,7 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function aFailedBatchNamesNoPages(): void
+    public function aBatchRefusedBeforeAnyWriteNamesNoPages(): void
     {
         $result = $this->applyPatches([
             ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
@@ -134,16 +134,19 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 
         $this->assertFalse($result->isSuccess());
         $this->assertSame([], $result->getDocumentNodeIds());
-        $this->assertArrayNotHasKey('documentNodeIds', $result->jsonSerialize());
+        $json = $result->jsonSerialize();
+        $this->assertSame(0, $json['appliedPatchCount']);
+        $this->assertSame([], $json['results']);
+        $this->assertSame([], $json['documentNodeIds']);
     }
 
     /**
      * The first patch writes to page A. The second passes validation and fails while it is executed,
      * forced through the property normalizer of the service. The content repository has no rollback,
-     * so the write to page A stays; the failed batch still names no pages.
+     * so the write to page A stays, and the failure names it.
      */
     #[Test]
-    public function aBatchThatFailsAfterItsFirstWriteNamesNoPages(): void
+    public function aBatchThatFailsAfterItsFirstWriteNamesWhatItWrote(): void
     {
         $service = $this->objectManager->get(NodePatchService::class);
         $this->inject($service, 'propertyNormalizer', new class extends PropertyNormalizer {
@@ -168,8 +171,12 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $this->assertFalse($result->isRollbackPerformed());
         $this->assertSame(1, $result->getError()->getPatchIndex());
         $this->assertStringContainsString('Normalizing failed', $result->getError()->getMessage());
-        $this->assertSame([], $result->getDocumentNodeIds());
-        $this->assertArrayNotHasKey('documentNodeIds', $result->jsonSerialize());
+        $this->assertSame(1, $result->getAppliedPatchCount());
+        $this->assertSame([['index' => 0, 'operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier]], $result->getResults());
+        $this->assertSame([$this->pageAIdentifier], $result->getDocumentNodeIds());
+        $json = $result->jsonSerialize();
+        $this->assertSame(1, $json['appliedPatchCount']);
+        $this->assertSame([$this->pageAIdentifier], $json['documentNodeIds']);
         $this->assertSame(
             'changed',
             $this->subgraph($this->currentUserWorkspace)->findNodeById(NodeAggregateId::fromString($this->pageATextIdentifier))?->getProperty('text'),

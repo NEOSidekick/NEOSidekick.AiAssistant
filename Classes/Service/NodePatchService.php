@@ -273,17 +273,21 @@ class NodePatchService
         } catch (PatchFailedException $e) {
             // NOTE (Neos 9 migration decision): patches applied before the failing one are NOT
             // rolled back anymore (event-sourced CR commands cannot be wrapped in a DB
-            // transaction), hence rollbackPerformed=false in the result.
+            // transaction), hence rollbackPerformed=false and the failure names what was written.
             return PatchResult::failure(
                 $dryRun,
                 new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId()),
-                false
+                false,
+                $results,
+                array_keys($this->changedDocumentNodeIds)
             );
         } catch (\Exception $e) {
             return PatchResult::failure(
                 $dryRun,
                 new PatchError($e->getMessage(), $currentIndex, 'unknown'),
-                false
+                false,
+                $results,
+                array_keys($this->changedDocumentNodeIds)
             );
         } finally {
             $this->refNodeAggregateIds = [];

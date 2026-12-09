@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {test} from 'vitest';
+import {expect, test, vi} from 'vitest';
 import {loadModule} from '../testing/neosUiHost.js';
+import {appContractFixture, captureFrameMessage} from '../testing/appContract.js';
+import {IFrameApiService} from './Service/IFrameApiService';
 
 const address = aggregateId => JSON.stringify({
     contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint: {language: 'en'}, aggregateId,
@@ -20,9 +22,9 @@ function storeNode(aggregateId, nodeType, parentAggregateId) {
 }
 
 /** Runs the page content saga once for the open page and returns the web context it sends. */
-async function sendWebContext(nodes, documentAggregateId) {
+async function sendWebContext(nodes, documentAggregateId, {previewUrl, activeDimensions = {language: 'en'}, contentService: contentServiceOverrides = {}} = {}) {
     const byContextPath = Object.fromEntries(nodes.map(node => [node.contextPath, node]));
-    const state = {cr: {nodes: {byContextPath}, workspaces: {personalWorkspace: {name: 'user-editor'}}}};
+    const state = {cr: {nodes: {byContextPath}, workspaces: {personalWorkspace: {name: 'user-editor'}}}, ui: {contentCanvas: {previewUrl}}};
     const sagas = new Map();
     const sent = [];
     const actionTypes = {
@@ -31,7 +33,7 @@ async function sendWebContext(nodes, documentAggregateId) {
     };
 
     const register = loadModule(readFileSync(new URL('./manifest.watchPageContent.tsx', import.meta.url), 'utf8'), {
-        '@neos-project/neos-ui-redux-store': {actionTypes, selectors: {CR: {ContentDimensions: {active: () => ({language: 'en'})}}}},
+        '@neos-project/neos-ui-redux-store': {actionTypes, selectors: {CR: {ContentDimensions: {active: () => activeDimensions}}}},
         'redux-saga/effects': {takeLatest: (_types, worker) => ({worker})},
         'lodash': {debounce: callback => callback},
         './Sagas/NodeCreated': {createWatchNodeCreatedSaga: () => undefined},
@@ -54,6 +56,7 @@ async function sendWebContext(nodes, documentAggregateId) {
         getCurrentDocumentTargetAudience: async () => '',
         getCurrentDocumentPageBriefing: async () => '',
         getCurrentDocumentFocusKeyword: async () => '',
+        ...contentServiceOverrides,
     };
     register(globalRegistry, {getState: () => state}, {updateWebContext: (_isNewPage, data) => sent.push(data)}, contentService);
 
@@ -84,4 +87,27 @@ test('the web context carries the content of the open page, addressed by Neos 9 
         webContext.structuredContent.map(node => node.identifier),
         ['page', 'page-main', 'page-text', 'page-columns', 'page-column-text']
     );
+});
+
+test('the page-changed message matches the app contract fixture', async () => {
+    const fixture = appContractFixture('page-changed');
+    const nodes = fixture.data.structuredContent;
+    vi.spyOn(Date, 'now').mockReturnValue(Number(fixture.data.pageRevision));
+    try {
+        const webContext = await sendWebContext(nodes, fixture.data.documentNodeId, {
+            previewUrl: fixture.data.url,
+            activeDimensions: fixture.data.dimensions,
+            contentService: {
+                getCurrentDocumentNode: () => nodes.find(node => node.identifier === fixture.data.documentNodeId),
+                getGuestFrameDocumentHtml: async () => fixture.data.content,
+                getCurrentDocumentTargetAudience: async () => fixture.data.targetAudience,
+                getCurrentDocumentPageBriefing: async () => fixture.data.pageBriefing,
+                getCurrentDocumentFocusKeyword: async () => fixture.data.focusKeyword,
+            },
+        });
+
+        expect(captureFrameMessage(() => new IFrameApiService('https://app.example').updateWebContext(true, webContext))).toEqual(fixture);
+    } finally {
+        vi.restoreAllMocks();
+    }
 });

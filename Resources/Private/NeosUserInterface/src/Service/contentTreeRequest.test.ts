@@ -1,4 +1,9 @@
+import {readFileSync} from 'node:fs';
 import {afterEach, describe, expect, it, vi} from 'vitest';
+// @ts-ignore
+import {loadModule} from '../../testing/neosUiHost.js';
+// @ts-ignore
+import {appContractFixture, captureFrameMessage} from '../../testing/appContract.js';
 
 import {createContentTreeRequestHandler} from './contentTreeRequest';
 import {createIFrameApiService} from './IFrameApiService';
@@ -133,5 +138,59 @@ describe('content dimensions of get-content-tree', () => {
             },
         });
         expect(postMessage.mock.calls[0][0].data.activeDimensions).toEqual({language: ['de_CH']});
+    });
+});
+
+describe('the content-tree-response message', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('matches the app contract fixture', () => {
+        const fixture = appContractFixture('content-tree-response');
+        const {contentTree} = fixture.data;
+        const pageAddress = contentTree.documentContextPath;
+        const address = (aggregateId: string) => JSON.stringify({...JSON.parse(pageAddress), aggregateId});
+        const page = contentTree.rootNode;
+        const main = page.children.main;
+        const text = main.nodes[0];
+        const siteAddress = address('a0b1c2d3-0000-4000-8000-000000000001');
+        const byContextPath = {
+            [siteAddress]: {identifier: 'a0b1c2d3-0000-4000-8000-000000000001', name: fixture.data.siteNodeName, nodeType: 'Neos.Demo:Document.HomePage', properties: {}, children: []},
+            [pageAddress]: {identifier: page.id, name: 'about', nodeType: page.nodeType, properties: {...page.properties, _hiddenInMenu: false}, children: [
+                {contextPath: address(main.id), nodeType: main.nodeType},
+            ]},
+            [address(main.id)]: {identifier: main.id, name: 'main', nodeType: main.nodeType, properties: {}, children: [
+                {contextPath: address(text.id), nodeType: text.nodeType},
+            ]},
+            [address(text.id)]: {identifier: text.id, name: 'text-1', nodeType: text.nodeType, properties: text.properties, children: []},
+        };
+        const state = {cr: {
+            nodes: {documentNode: pageAddress, siteNode: siteAddress, byContextPath},
+            contentDimensions: {byName: {}, active: fixture.data.activeDimensions},
+        }};
+        const nodeTypes: Record<string, object> = {'Neos.Neos:ContentCollection': {constraints: {nodeTypes: {'*': false, [text.nodeType]: true}}}};
+        const roles: Record<string, string[]> = {content: [text.nodeType], contentCollection: [main.nodeType]};
+        const {ContentTreeService} = loadModule(readFileSync(new URL('./ContentTreeService.ts', import.meta.url), 'utf8'), {
+            '@neos-project/neos-ui-backend-connector': {},
+            '@neos-project/neos-ui-redux-store': {actions: {}, selectors: {CR: {Nodes: {siteNodeSelector: (s: typeof state) => s.cr.nodes.byContextPath[s.cr.nodes.siteNode]}}}},
+        });
+        const contentTreeService = new ContentTreeService({getState: () => state}, {
+            getRole: (role: string) => role,
+            hasRole: (nodeType: string, role: string) => roles[role]?.includes(nodeType) ?? false,
+            get: (nodeType: string) => nodeTypes[nodeType] ?? null,
+        });
+        vi.useFakeTimers({toFake: ['Date'], now: new Date(contentTree.generatedAt)});
+        const handle = createContentTreeRequestHandler({
+            contentTreeService,
+            store: {getState: () => state},
+            contentDimensions: fixture.data.contentDimensions,
+            translate: (label: string) => label,
+            iFrameApiService: createIFrameApiService(ASSISTANT_ORIGIN),
+        });
+
+        const message = captureFrameMessage(() => handle({data: {version: '1.0', eventName: 'get-content-tree', data: {requestId: fixture.data.requestId}}}));
+
+        expect(message).toEqual(fixture);
     });
 });

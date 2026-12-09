@@ -1,0 +1,116 @@
+{
+  "nodeAddressing": "nodeAddress",
+  "generatedAt": "2026-12-09T10:00:00+01:00",
+  "workspace": "user-editor",
+  "dimensions": {
+    "language": [
+      "de"
+    ]
+  },
+  "site": {
+    "name": "example",
+    "nodeType": "Neos.Demo:Document.HomePage",
+    "identifier": "a0b1c2d3-0000-4000-8000-000000000001"
+  },
+  "availableSites": [
+    {
+      "nodeName": "example",
+      "name": "Example"
+    },
+    {
+      "nodeName": "academy",
+      "name": "Academy"
+    }
+  ],
+  "contentDimensions": {
+    "language": {
+      "label": "Language",
+      "defaultPreset": "de",
+      "presets": {
+        "de": {
+          "label": "Deutsch",
+          "values": [
+            "de"
+          ],
+          "sync": false
+        },
+        "de_CH": {
+          "label": "Schweizerdeutsch",
+          "values": [
+            "de_CH",
+            "de"
+          ],
+          "sync": false
+        },
+        "fr": {
+          "label": "Français",
+          "values": [
+            "fr"
+          ],
+          "sync": true,
+          "constraints": {
+            "country": {
+              "at": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "documents": [
+    {
+      "identifier": "a0b1c2d3-0000-4000-8000-000000000001",
+      "nodeType": "Neos.Demo:Document.HomePage",
+      "path": "/<Neos.Neos:Sites>/example",
+      "depth": 0,
+      "title": "Home",
+      "uriPath": "",
+      "properties": {
+        "title": "Home",
+        "metaDescription": "Learn more about our company"
+      },
+      "childDocumentCount": 2,
+      "isHidden": false,
+      "isHiddenInMenu": false,
+      "creationDateTime": "2026-04-20T19:47:25+02:00",
+      "lastModificationDateTime": "2026-12-01T16:10:51+01:00",
+      "lastPublicationDateTime": "2026-09-23T23:45:23+02:00"
+    },
+    {
+      "identifier": "cfd828ae-4540-4ad1-852f-36a2a2324fde",
+      "nodeType": "Neos.Demo:Document.Page",
+      "path": "/<Neos.Neos:Sites>/example/about",
+      "depth": 1,
+      "title": "About us",
+      "uriPath": "about",
+      "properties": {
+        "title": "About us",
+        "metaDescription": "Learn more about our company"
+      },
+      "childDocumentCount": 0,
+      "isHidden": false,
+      "isHiddenInMenu": false,
+      "creationDateTime": "2026-04-20T19:47:25+02:00",
+      "lastModificationDateTime": "2026-12-01T16:10:51+01:00",
+      "lastPublicationDateTime": "2026-12-01T16:12:03+01:00"
+    },
+    {
+      "identifier": "4c5d6e7f-5555-4000-8000-000000000006",
+      "nodeType": "Neos.Demo:Document.Page",
+      "path": "/<Neos.Neos:Sites>/example/team",
+      "depth": 1,
+      "title": "Team",
+      "uriPath": "team",
+      "properties": {
+        "title": "Team"
+      },
+      "childDocumentCount": 0,
+      "isHidden": false,
+      "isHiddenInMenu": false,
+      "creationDateTime": "2026-12-09T09:58:00+01:00",
+      "lastModificationDateTime": "2026-12-09T09:58:00+01:00",
+      "lastPublicationDateTime": null
+    }
+  ],
+  "documentCount": 3
+}

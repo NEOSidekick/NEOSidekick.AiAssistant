@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {test} from 'vitest';
+import {expect, test} from 'vitest';
+import {appContractFixture, captureFrameMessage} from '../../testing/appContract.js';
+import {IFrameApiService} from './IFrameApiService';
 import {transformSync} from 'esbuild';
 
 const serviceCode = transformSync(readFileSync(new URL('./ContentCanvasService.ts', import.meta.url), 'utf8'), {
@@ -339,4 +341,23 @@ test('ignores malformed correlation IDs while keeping the review usable', async 
     await fixture.clickDocuments([page.contextPath], {not: 'a string'});
     fixture.postFromPopup(reviewResult());
     assert.equal(typeof fixture.forwarded[0][0], 'string');
+});
+
+test('the review-result message matches the app contract fixture', async () => {
+    const fixture = appContractFixture('review-result');
+    const {reviewSessionId, result} = fixture.data;
+    const setupFixture = setup();
+    await setupFixture.clickDocuments([identifier], reviewSessionId);
+    setupFixture.postFromPopup({
+        type: 'workspace-review:result',
+        version: 1,
+        result: {
+            ...result,
+            // Workspace Review 2.x reports the dimension space point of a change
+            changes: result.changes.map(change => ({...change, dimensions: {language: change.dimensions.language[0]}})),
+        },
+    });
+
+    const [forwardedSessionId, forwardedResult] = setupFixture.forwarded[0];
+    expect(captureFrameMessage(() => new IFrameApiService('https://app.example').sendReviewResult(forwardedSessionId, forwardedResult))).toEqual(fixture);
 });

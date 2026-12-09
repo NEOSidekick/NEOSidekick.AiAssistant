@@ -12,5 +12,5 @@
             module: 'seo_title'
             arguments:
               content: 'SidekickClientEval:documentContent'
-              url: 'SidekickClientEval:node.properties.uriPathSegment'
+              url: 'SidekickClientEval:DocumentUri()'
               focusKeyword: 'SidekickClientEval:node.properties.focusKeyword || ""'

@@ -1859,14 +1859,22 @@ class AgentSigningKeyPushServiceTest extends TestCase
         self::assertSame(trim($this->fixturePublicKeyPem()), $announcement['public_key_pem']);
         self::assertNull($announcement['chain_kid']);
         self::assertNull($announcement['chain_signature']);
-        self::assertSame($refused, $this->lastRequestBody(), 'the pending key is re-sent exactly as refused, chained to the live key');
-        self::assertSame(self::FIXTURE_KID, $this->lastRequestBody()['chain_kid']);
+        $resent = $this->lastRequestBody();
+        foreach ([$refused, $resent] as $body) {
+            $canonical = AgentSigningKeyPushService::canonicalHostString($body['kid'], $body['hosts_signed_at'], $body['domain'], $body['hosts']);
+            $signature = base64_decode($body['hosts_signature'], true);
+            self::assertNotFalse($signature);
+            self::assertSame(1, openssl_verify($canonical, $signature, $body['public_key_pem'], OPENSSL_ALGO_SHA256));
+        }
+        $perRequestFields = array_flip(['hosts_signed_at', 'hosts_signature']);
+        self::assertSame(array_diff_key($refused, $perRequestFields), array_diff_key($resent, $perRequestFields));
+        self::assertSame(self::FIXTURE_KID, $resent['chain_kid']);
         /** @phpstan-ignore-next-line the test double records the timeouts */
         self::assertSame([2, 15, 15, 15], $service->requestedTimeouts, 'the announcement runs on the pending push\'s timeout');
 
         $keyPairService = $this->createKeyPairService();
         self::assertFalse($keyPairService->hasPendingKeyPair(), 'the pending pair is promoted');
-        self::assertSame($this->lastRequestBody()['kid'], $keyPairService->getKeyId());
+        self::assertSame($resent['kid'], $keyPairService->getKeyId());
         self::assertSame('root-kid-2', $this->recordedPushState()['install_root_kid']);
         self::assertSame('reenrolled', $service->getPushStatus()['status'], 'the root change the announcement caused is kept by the second record');
         self::assertTrue($service->isKeyConfirmed());

@@ -189,8 +189,8 @@ class NodePatchService
         // Resolve the content subgraph for the workspace and dimensions
         try {
             $contentRepository = $this->contentRepositoryProvider->getContentRepository();
-            // getContentSubgraph() applies no visibility restrictions, matching the
-            // former context flags invisibleContentShown/inaccessibleContentShown = true
+            // getContentSubgraph() takes its visibility constraints from the editor's roles: editors
+            // (ReadDisabledNodes) see hidden nodes, nobody sees removed ones
             $subgraph = $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $dimensionSpacePoint);
             $this->sourceSubgraph = $sourceDimensionSpacePoint === null
                 ? null
@@ -514,9 +514,9 @@ class NodePatchService
             }
 
             // The projection is updated synchronously, so the new node is queryable right away.
-            // This lookup must happen BEFORE a potential DisableNodeAggregate: the subgraph
-            // excludes disabled nodes, so disabling first would make the find fail on a node
-            // that was in fact created — mid-batch, with no rollback.
+            // This lookup must happen BEFORE a potential DisableNodeAggregate: for a user without
+            // ReadDisabledNodes the subgraph excludes disabled nodes, so disabling first would make
+            // the find fail on a node that was in fact created — mid-batch, with no rollback.
             $newNode = $subgraph->findNodeById($newNodeAggregateId);
             if ($newNode === null) {
                 throw new PatchFailedException(

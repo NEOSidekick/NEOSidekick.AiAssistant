@@ -1040,17 +1040,19 @@ The request body carries the source next to `dimensions`:
 
 ### Editor Rights and Fixed Nodes
 
-A request does nothing its user could not do in the Neos UI. The content repository checks every patch against the user's node privileges, and a node the user may not read (`ReadNodePrivilege`) does not exist for the request. It checks a move against the moved node only, and the Neos UI keeps some limits only in the browser, so the API refuses these itself, in the validation pre-pass, before anything is written:
+A request does nothing its user could not do in the Neos UI. A node the user may not read (`ReadNodePrivilege`) does not exist for the request. The content repository checks every patch against the user's node privileges, but only while it writes, after the patches before it are written; it checks a move against the moved node only, and the Neos UI keeps some limits only in the browser. So the API refuses these itself, in the validation pre-pass, before anything is written:
 
 | Patch | Refused when |
 |-------|--------------|
+| `createNode` | The user may not edit the parent of the new node (`EditNodePrivilege`), also with `before`/`after` next to a node in such a parent |
+| `updateNode`, `deleteNode` | The user may not edit the node (`EditNodePrivilege`), also for `"_hidden"` only |
 | `moveNode` | The user may not edit the moved node or the new parent (`EditNodePrivilege`): the moved node takes over the subtree tags of its new parent, and creating a node there needs the same right. A reorder inside the same parent counts as a move |
 | `createVariant` | The user may not edit the node it is created from, or the new variant, or a parent page that gets its variant on the way |
 | `moveNode`, `deleteNode` | The node is a site node, or an auto-created child node such as `main` of a page, also as `$<ref>/<childName>`. Its content can still be changed, moved and deleted |
 | `createNode`, `moveNode` | The new parent is the root node above the site nodes, so the node would lie next to a site node and belong to no site |
 | `updateNode` with `"_hidden": true` | The node is an auto-created child node, or a site node or the root node whose node type has no "hidden" option in the Neos inspector. Showing a node again is never refused |
 
-A refusal for a missing right says so and tells the caller not to retry. Sites are no boundary: with the rights, a node can be moved into another site. A node the request creates needs the edit right on its parent to be created, so it is checked when the content repository creates it; moving it into a parent the user may not edit is refused all the same.
+A refusal for a missing right says so and tells the caller not to retry. Sites are no boundary: with the rights, a node can be moved into another site. A node the request creates lies in a parent the user may edit, so the user may change, fill and delete it in the same request; moving it into a parent the user may not edit is refused all the same.
 
 ### Content Dimensions and Fallbacks
 

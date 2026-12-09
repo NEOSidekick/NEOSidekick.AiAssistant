@@ -10,14 +10,13 @@ use Neos\Flow\Security\Context as SecurityContext;
 use Neos\Neos\Security\Authorization\ContentRepositoryAuthorizationService;
 
 /**
- * Rights checks for the writes the content repository does not check fully: moving a node and
- * creating a dimension variant.
+ * Rights checks for every write of a batch, run before anything is written: a batch has no rollback.
  *
  * The content repository checks every command against the edit right on one node
- * (ContentRepositoryAuthProvider): for a move the moved node, for a new variant the node it is
- * varied from. The new parent of a move and the new variant are not checked, although the node
- * takes over the subtree tags of its new parent there, so the editor might not be able to edit it
- * afterwards. A batch has no rollback, so the checks run before anything is written.
+ * (ContentRepositoryAuthProvider), but only when it handles the command, after the patches before
+ * it are written. For a move it checks the moved node, for a new variant the node it is varied
+ * from. The new parent of a move and the new variant are not checked, although the node takes over
+ * the subtree tags of its new parent there, so the editor might not be able to edit it afterwards.
  *
  * Sites are no boundary of their own. Only the privileges of the current account decide.
  *
@@ -38,14 +37,27 @@ class NodeWritePermissionGuard
     protected $securityContext;
 
     /**
-     * Why the current account may not move the node, or null if it may: the move needs the edit right
-     * on the moved node, as the content repository checks it, also for a reorder.
+     * Why the current account may not change, delete or move the node, or null if it may: each needs the
+     * edit right on the node, as the content repository checks it, a move also for a reorder.
+     *
+     * @param string $verb "changed", "deleted" or "moved", for the message
      */
-    public function findMoveRefusal(Node $node): ?string
+    public function findEditRefusal(Node $node, string $verb): ?string
     {
         return $this->mayEdit($node)
             ? null
-            : self::describeRefusal(sprintf('the editor may not edit node "%s", so it cannot be moved', $node->aggregateId->value));
+            : self::describeRefusal(sprintf('the editor may not edit node "%s", so it cannot be %s', $node->aggregateId->value, $verb));
+    }
+
+    /**
+     * Why the current account may not create a node in the given parent, or null if it may: the content
+     * repository checks the edit right on the parent.
+     */
+    public function findCreateIntoRefusal(Node $parentNode): ?string
+    {
+        return $this->mayEdit($parentNode)
+            ? null
+            : self::describeRefusal(sprintf('the editor may not edit node "%s", so no node can be created in it', $parentNode->aggregateId->value));
     }
 
     /**

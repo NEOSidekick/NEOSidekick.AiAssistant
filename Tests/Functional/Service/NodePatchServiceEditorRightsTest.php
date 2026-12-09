@@ -18,10 +18,12 @@ use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeVariantSelectionStrategy;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
+use Neos\Neos\Domain\SubtreeTagging\NeosSubtreeTag;
 use Neos\Neos\Security\Authorization\ContentRepositoryAuthorizationService;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
 use NEOSidekick\AiAssistant\Tests\Functional\FunctionalTestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -30,8 +32,9 @@ use PHPUnit\Framework\Attributes\Test;
  * The content repository checks a MoveNodeAggregate against the edit right on the moved node only
  * (ContentRepositoryAuthProvider), also for a reorder. The new parent is not checked, although the
  * moved node takes over its subtree tags, and creating a node there needs the edit right on it.
- * moveNode needs the edit right on both, and refuses before anything is written. A page the editor
- * may not read (ReadNodePrivilege) is not found at all, like in the Neos UI.
+ * moveNode needs the edit right on both. createNode needs it on the parent, updateNode and deleteNode
+ * on the node. Each is refused before anything of the batch is written. A page the editor may not
+ * read (ReadNodePrivilege) is not found at all, like in the Neos UI.
  *
  * Sites are no boundary: where the editor has the rights, a node may be moved into another site.
  * createVariant is covered by NodePatchServiceCreateVariantAuthorizationTest.
@@ -270,6 +273,94 @@ class NodePatchServiceEditorRightsTest extends FunctionalTestCase
         $this->assertParent('rights-locked/main', 'rights-locked/text-1');
     }
 
+    /**
+     * The content repository refuses these commands as well, but only when it handles them: after the
+     * patches before them are written, and with its own access-denied text.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function refusedChanges(): array
+    {
+        return [
+            'an update' => ['update'],
+            'hiding' => ['hide'],
+            'a delete' => ['delete'],
+            'deleting a page' => ['deletePage'],
+            'a create into a parent' => ['createInto'],
+            'a create next to a node in a parent' => ['createAfter'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('refusedChanges')]
+    public function aChangeTheEditorMayNotDoIsRefusedBeforeAnythingIsWritten(string $change): void
+    {
+        $this->authenticateRoles([self::RESTRICTED_EDITOR]);
+        [$patch, $operation, $refusedNodeName] = $this->refusedChangePatch($change);
+
+        $result = $this->applyPatches([$patch]);
+
+        $this->assertRefused($result, $operation, 'may not edit node "' . $this->ids[$refusedNodeName]->value . '"');
+        $this->assertStringContainsString('Do not retry this change', $result->getError()->getMessage());
+        $this->assertSame(0, $result->getError()->getPatchIndex());
+        $this->assertLockedPageUnchanged();
+    }
+
+    #[Test]
+    #[DataProvider('refusedChanges')]
+    public function aChangeTheEditorMayNotDoRefusesTheWholeBatch(string $change): void
+    {
+        $this->authenticateRoles([self::RESTRICTED_EDITOR]);
+        [$patch, $operation, $refusedNodeName] = $this->refusedChangePatch($change);
+
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->ids['rights-open/text-1']->value, 'properties' => ['text' => 'changed']],
+            $patch,
+        ]);
+
+        $this->assertRefused($result, $operation, 'may not edit node "' . $this->ids[$refusedNodeName]->value . '"');
+        $this->assertSame(1, $result->getError()->getPatchIndex());
+        $this->assertSame('rights-open-text-1', $this->getNode('rights-open/text-1')->getProperty('text'), 'The first patch was not written');
+        $this->assertLockedPageUnchanged();
+    }
+
+    /**
+     * A node the batch creates lies where the editor may edit, so it may be changed, filled and deleted.
+     */
+    #[Test]
+    public function nodesTheBatchCreatesAreChangedFilledAndDeleted(): void
+    {
+        $this->authenticateRoles([self::RESTRICTED_EDITOR]);
+
+        $result = $this->applyPatches([
+            ['operation' => 'createNode', 'positionRelativeToNodeId' => $this->ids['rights-open/main']->value, 'position' => 'into', 'nodeType' => self::CONTAINER_NODE_TYPE, 'properties' => [], 'ref' => 'box'],
+            ['operation' => 'createNode', 'positionRelativeToNodeId' => '$box', 'position' => 'into', 'nodeType' => self::TEXT_NODE_TYPE, 'properties' => ['text' => 'new'], 'ref' => 'text'],
+            ['operation' => 'updateNode', 'nodeId' => '$text', 'properties' => ['text' => 'changed', '_hidden' => true]],
+            ['operation' => 'createNode', 'positionRelativeToNodeId' => '$text', 'position' => 'after', 'nodeType' => self::TEXT_NODE_TYPE, 'properties' => ['text' => 'second']],
+            ['operation' => 'deleteNode', 'nodeId' => '$text'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertCount(3, $this->getChildIds('rights-open/main'));
+    }
+
+    #[Test]
+    public function anEditorWithTheRightsChangesCreatesAndDeletesInTheProtectedPages(): void
+    {
+        $this->authenticateRoles([self::UNRESTRICTED_EDITOR]);
+
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->ids['rights-locked/text-1']->value, 'properties' => ['text' => 'changed', '_hidden' => true]],
+            ['operation' => 'createNode', 'positionRelativeToNodeId' => $this->ids['rights-locked/main']->value, 'position' => 'into', 'nodeType' => self::TEXT_NODE_TYPE, 'properties' => ['text' => 'new']],
+            ['operation' => 'deleteNode', 'nodeId' => $this->ids['rights-locked/text-2']->value],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame('changed', $this->getNode('rights-locked/text-1')->getProperty('text'));
+        $this->assertNull($this->getNode('rights-locked/text-2'));
+        $this->assertCount(2, $this->getChildIds('rights-locked/main'));
+    }
+
     #[Test]
     public function aNodeIsMovedIntoAnotherSiteWhereTheEditorHasTheRights(): void
     {
@@ -299,6 +390,35 @@ class NodePatchServiceEditorRightsTest extends FunctionalTestCase
         $this->assertParent('rights-secret/main', 'rights-open/text-1');
         $this->assertSame(
             [$this->ids['rights-locked/text-2']->value, $this->ids['rights-secret/text-1']->value],
+            $this->getChildIds('rights-locked/main')
+        );
+    }
+
+    /**
+     * @return array{0: array<string, mixed>, 1: string, 2: string} the patch, its operation and the node the editor may not edit
+     */
+    private function refusedChangePatch(string $change): array
+    {
+        $lockedText = $this->ids['rights-locked/text-1']->value;
+        $newText = ['nodeType' => self::TEXT_NODE_TYPE, 'properties' => ['text' => 'new']];
+
+        return match ($change) {
+            'update' => [['operation' => 'updateNode', 'nodeId' => $lockedText, 'properties' => ['text' => 'changed']], 'updateNode', 'rights-locked/text-1'],
+            'hide' => [['operation' => 'updateNode', 'nodeId' => $lockedText, 'properties' => ['_hidden' => true]], 'updateNode', 'rights-locked/text-1'],
+            'delete' => [['operation' => 'deleteNode', 'nodeId' => $lockedText], 'deleteNode', 'rights-locked/text-1'],
+            'deletePage' => [['operation' => 'deleteNode', 'nodeId' => $this->ids['rights-locked']->value], 'deleteNode', 'rights-locked'],
+            'createInto' => [['operation' => 'createNode', 'positionRelativeToNodeId' => $this->ids['rights-locked/main']->value, 'position' => 'into', ...$newText], 'createNode', 'rights-locked/main'],
+            'createAfter' => [['operation' => 'createNode', 'positionRelativeToNodeId' => $lockedText, 'position' => 'after', ...$newText], 'createNode', 'rights-locked/main'],
+        };
+    }
+
+    private function assertLockedPageUnchanged(): void
+    {
+        $this->assertNotNull($this->getNode('rights-locked'));
+        $this->assertSame('rights-locked-text-1', $this->getNode('rights-locked/text-1')?->getProperty('text'));
+        $this->assertFalse($this->getNode('rights-locked/text-1')->tags->contain(NeosSubtreeTag::disabled()));
+        $this->assertSame(
+            [$this->ids['rights-locked/text-1']->value, $this->ids['rights-locked/text-2']->value],
             $this->getChildIds('rights-locked/main')
         );
     }
@@ -365,7 +485,7 @@ class NodePatchServiceEditorRightsTest extends FunctionalTestCase
         );
     }
 
-    private function getNode(string $nodeName): Node
+    private function getNode(string $nodeName): ?Node
     {
         return $this->workspaceSubgraph()->findNodeById($this->ids[$nodeName]);
     }

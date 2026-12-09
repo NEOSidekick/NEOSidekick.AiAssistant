@@ -133,8 +133,8 @@ class PatchValidatorDimensionsTest extends FunctionalTestCase
     }
 
     /**
-     * deleteNode removes the requested dimension and its specializations; the variant in the other language
-     * keeps the name taken.
+     * deleteNode tags the node removed in the requested dimension and its specializations; the node keeps
+     * its name in every language.
      */
     #[Test]
     public function aSiblingDeletedInOneLanguageKeepsItsNameTaken(): void

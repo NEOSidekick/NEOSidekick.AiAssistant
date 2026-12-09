@@ -1,8 +1,9 @@
 import { test, expect, Page } from '@playwright/test';
 
-test.use({ storageState: 'tests/.auth/admin.json', viewport: { width: 1920, height: 1080 } });
+// Leave room for the editor even while the assistant stretches past half the window.
+const WINDOW_WIDTH = 2400;
 
-const WINDOW_WIDTH = 1920;
+test.use({ storageState: 'tests/.auth/admin.json', viewport: { width: WINDOW_WIDTH, height: 1080 } });
 
 const sidebar = (page: Page) => page.locator('.neosidekick_sideBar');
 const handle = (page: Page) => page.locator('.neosidekick_sideBar__resizeHandle');
@@ -66,12 +67,24 @@ test.describe('Chat sidebar resizing', () => {
         expect(await sidebarWidth(page)).toBe(700);
     });
 
+    test('a wide Neos editor leaves the whole assistant panel inside the window', async ({ page }) => {
+        await dragEdgeTo(page, 853);
+        await page.addStyleTag({ content: '#neos-application { min-width: 1094px; }' });
+        await page.setViewportSize({ width: 1783, height: 1080 });
+
+        await expect.poll(() => sidebarWidth(page)).toBe(689);
+        await expect(page.locator('.neosidekick_sideBar__frameButtons')).toBeInViewport({ ratio: 1 });
+        await expect(page.locator('#neosidekickAssistant')).toBeInViewport({ ratio: 1 });
+
+        await page.setViewportSize({ width: 2100, height: 1080 });
+        await expect.poll(() => sidebarWidth(page)).toBe(853);
+    });
+
     test('snaps to the optimised widths and to half of the window', async ({ page }) => {
         await dragEdgeTo(page, 490);
         expect(await sidebarWidth(page)).toBe(482);
 
-        // 1100 is past half: the edge stretches, then glides back onto half.
-        await dragEdgeTo(page, 1100);
+        await dragEdgeTo(page, WINDOW_WIDTH / 2 + 140);
         await expect.poll(() => sidebarWidth(page)).toBe(WINDOW_WIDTH / 2);
         expect(await storedLayout(page)).toMatchObject({ width: 'half' });
     });
@@ -87,7 +100,7 @@ test.describe('Chat sidebar resizing', () => {
     });
 
     test('goes fullscreen when dragged far and comes back when dragged out again', async ({ page }) => {
-        await dragEdgeTo(page, 1600);
+        await dragEdgeTo(page, WINDOW_WIDTH * 0.8);
         await expect(wrapper(page)).toHaveClass(/sidebar-fullscreen/);
 
         await dragEdgeTo(page, 600);
@@ -98,17 +111,17 @@ test.describe('Chat sidebar resizing', () => {
     test('past half the edge stretches, points to fullscreen and settles back on half', async ({ page }) => {
         const moveTo = await grabEdge(page);
 
-        await moveTo(1200);
+        await moveTo(WINDOW_WIDTH / 2 + 240);
         // 240 px past half, the edge follows at 30 %.
-        expect(await sidebarWidth(page)).toBe(1032);
+        expect(await sidebarWidth(page)).toBe(WINDOW_WIDTH / 2 + 72);
         await expect(dragLabel(page)).toHaveText(/full screen|Vollbild/);
         await expect(dragTarget(page)).toHaveCSS('left', `${WINDOW_WIDTH * 0.25}px`);
 
-        await moveTo(1500);
+        await moveTo(WINDOW_WIDTH * 0.8);
         await expect(wrapper(page)).toHaveClass(/sidebar-fullscreen/);
         await expect(dragLabel(page)).toHaveText(/Release for full screen|Loslassen für Vollbild/);
 
-        await moveTo(1200);
+        await moveTo(WINDOW_WIDTH / 2 + 240);
         await page.mouse.up();
         await expect(dragLabel(page)).toHaveCount(0);
         await expect(wrapper(page)).not.toHaveClass(/sidebar-fullscreen/);

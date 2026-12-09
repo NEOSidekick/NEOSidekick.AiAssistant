@@ -1173,9 +1173,12 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
         }
       ]
     }
-  ]
+  ],
+  "documentNodeIds": ["page-uuid-of-abc-123-def", "parent-page-uuid"]
 }
 ```
+
+`documentNodeIds` names the documents (pages) the batch changed: for each changed node the node itself if it is a document, else its closest document ancestor. A moved node names the document it left and the one it moved to; a deleted or moved document also names every document below it; `createVariant` names the parent variants it had to create.
 
 #### Extended createNode Response
 
@@ -1216,19 +1219,26 @@ Total: 1 operations applied
 
 `rollbackPerformed` is always `false`: the event-sourced content repository cannot wrap commands in
 a database transaction. Validation failures happen before anything is executed; if a patch fails
-*during* execution despite passing validation, the patches before it stay applied:
+*during* execution despite passing validation, the patches before it stay applied, and the failure
+names them:
 
 ```json
 {
   "success": false,
+  "dryRun": false,
   "error": {
-    "message": "Property 'invalidProp' is not declared in NodeType",
+    "message": "Failed to update node \"uuid-123\": <reason the content repository gave>",
     "patchIndex": 1,
     "operation": "updateNode",
     "nodeId": "uuid-123",
     "ref": null
   },
-  "rollbackPerformed": false
+  "rollbackPerformed": false,
+  "appliedPatchCount": 1,
+  "results": [
+    {"index": 0, "operation": "updateNode", "nodeId": "abc-123-def"}
+  ],
+  "documentNodeIds": ["page-uuid-of-abc-123-def"]
 }
 ```
 
@@ -1240,6 +1250,13 @@ a database transaction. Validation failures happen before anything is executed; 
 | `error.nodeId` | string\|null | The node UUID the failing patch anchored on, if any. **Always a UUID or `null`, never a `$…` alias** |
 | `error.ref` | string\|null | The batch-local reference the failing patch anchored on, exactly as sent (`$acc` or `$acc/main`); `null` when the patch used a UUID or no anchor is involved |
 | `rollbackPerformed` | bool | Always `false` on Neos 9: there is no transaction to roll back. A failure during validation means nothing was attempted; a failure during execution leaves the preceding patches applied |
+| `appliedPatchCount` | int | Number of patches executed before the failing one: patches `0` to `appliedPatchCount - 1` are written. `0` when the batch was refused before anything was executed (validation, dimensions, parsing) |
+| `results` | array | The results of the applied patches, in the same shape as on success (including `createdNodes`); empty when `appliedPatchCount` is `0` |
+| `documentNodeIds` | array | The documents the applied patches changed, as on success; may also name a document the failing patch was about to change, since a failing patch can have written part of its change. Empty when `appliedPatchCount` is `0` |
+
+A client must not resend the whole batch after an execution failure: re-read the nodes and send only
+the patches from `appliedPatchCount` on, corrected. A failure with `appliedPatchCount > 0` is a write:
+refresh the documents in `documentNodeIds`.
 
 A reference failure, refused before any patch is executed:
 
@@ -1253,7 +1270,10 @@ A reference failure, refused before any patch is executed:
     "nodeId": null,
     "ref": "$acc"
   },
-  "rollbackPerformed": false
+  "rollbackPerformed": false,
+  "appliedPatchCount": 0,
+  "results": [],
+  "documentNodeIds": []
 }
 ```
 
@@ -1290,7 +1310,8 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
   [Editor Rights and Fixed Nodes](#editor-rights-and-fixed-nodes)
 - Patches are never reordered
 - Execution is sequential and **not** transactional; a mid-batch execution failure leaves the
-  preceding patches applied (`rollbackPerformed: false`)
+  preceding patches applied (`rollbackPerformed: false`) and names them (`appliedPatchCount`,
+  `results`, `documentNodeIds`)
 - Use `dryRun: true` first when a batch must not be applied partially
 - Node templates (`options.template`) are **not** applied by this API
 

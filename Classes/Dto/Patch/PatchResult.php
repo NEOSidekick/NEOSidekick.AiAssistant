@@ -23,7 +23,8 @@ final class PatchResult implements JsonSerializable
     private bool $dryRun;
 
     /**
-     * Results for each patch operation.
+     * Results for each patch operation; on failure only those of the patches executed before
+     * the failing one.
      * For createNode: includes 'createdNodes' with all created node details.
      * For other operations: just index, operation, and nodeId.
      *
@@ -88,11 +89,18 @@ final class PatchResult implements JsonSerializable
      * @param bool $dryRun
      * @param PatchError $error
      * @param bool $rollbackPerformed
+     * @param array<int, array<string, mixed>> $appliedResults Results of the patches executed before the failing one
+     * @param array<int, string> $documentNodeIds Identifiers of the documents the executed patches changed
      * @return self
      */
-    public static function failure(bool $dryRun, PatchError $error, bool $rollbackPerformed = false): self
-    {
-        return new self(false, $dryRun, [], $error, $rollbackPerformed);
+    public static function failure(
+        bool $dryRun,
+        PatchError $error,
+        bool $rollbackPerformed = false,
+        array $appliedResults = [],
+        array $documentNodeIds = []
+    ): self {
+        return new self(false, $dryRun, $appliedResults, $error, $rollbackPerformed, array_values(array_unique($documentNodeIds)));
     }
 
     public function isSuccess(): bool
@@ -124,6 +132,14 @@ final class PatchResult implements JsonSerializable
     }
 
     /**
+     * Number of patches executed before the failing one; on success the number of results.
+     */
+    public function getAppliedPatchCount(): int
+    {
+        return count($this->results);
+    }
+
+    /**
      * @return array<int, string>
      */
     public function getDocumentNodeIds(): array
@@ -147,6 +163,9 @@ final class PatchResult implements JsonSerializable
         } else {
             $data['error'] = $this->error;
             $data['rollbackPerformed'] = $this->rollbackPerformed;
+            $data['appliedPatchCount'] = $this->getAppliedPatchCount();
+            $data['results'] = $this->results;
+            $data['documentNodeIds'] = $this->documentNodeIds;
         }
 
         return $data;

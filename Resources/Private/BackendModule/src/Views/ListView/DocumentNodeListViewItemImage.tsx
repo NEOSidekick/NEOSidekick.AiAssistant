@@ -22,7 +22,7 @@ interface DocumentNodeListViewItemImageProps {
 /**
  * If the first image fails to load, it will try the fallback and then a generic image
  */
-function ImageWithFallback({src, fallback, ...rest} : {src: string, fallback: string}) {
+function ImageWithFallback({src, fallback} : {src: string, fallback: string}) {
     const [imageSrc, setImageSrc] = React.useState(src);
     const [fallbackType, setFallbackType] = React.useState<'none' | 'fallback' | 'srcFileExtension' | 'fallbackFileExtension' | 'genericIcon'>('none');
 
@@ -51,7 +51,7 @@ function ImageWithFallback({src, fallback, ...rest} : {src: string, fallback: st
         src={imageSrc}
         alt=""
         onError={onError}
-        {...rest}
+        style={{maxHeight: '300px', maxWidth: '100%', margin: 'auto'}}
     />
 }
 
@@ -121,15 +121,19 @@ export default class DocumentNodeListViewItemImage extends PureComponent<Documen
 
         return (
             <div style={{backgroundColor: '#323232', padding: '16px 16px 1px', marginBottom: '32px'}}>
-                <label style={{fontWeight: 'bold'}}>{this.getLabel()}</label>
-                <div style={{backgroundColor: '#ffffff', marginBottom: '16px', display: 'flex'}}>
-                    <ImageWithFallback
-                        src={imageProperty.thumbnailUri}
-                        fallback={imageProperty.fullsizeUri}
-                        onClick={() => this.scrollToImageInIframe()}
-                        style={{maxHeight: '300px', maxWidth: '100%', margin: 'auto', cursor: 'pointer'}}
-                    />
-                </div>
+                <button
+                    type="button"
+                    onClick={() => this.scrollToImageInIframe()}
+                    style={{
+                        display: 'block', width: '100%', marginBottom: '16px', padding: 0, border: 0,
+                        background: 'transparent', color: 'inherit', textAlign: 'left', cursor: 'pointer', outline: 'revert',
+                    }}
+                >
+                    <span style={{display: 'block', fontWeight: 'bold', marginBottom: '5px'}}>{this.getLabel()}</span>
+                    <span style={{display: 'flex', backgroundColor: '#fff'}}>
+                        <ImageWithFallback src={imageProperty.thumbnailUri} fallback={imageProperty.fullsizeUri}/>
+                    </span>
+                </button>
 
                 {this.renderTitleTextEditor(titleTextPropertySchema)}
                 {this.renderAlternativeTextEditor(alternativeTextPropertySchema)}

@@ -1007,6 +1007,8 @@ Every field named `positionRelativeToNodeId`, `nodeId` or `targetNodeId` accepts
 | `operation` | string | **Yes** | - | Must be `deleteNode` |
 | `nodeId` | string | **Yes** | - | UUID or reference of node to delete |
 
+Deletes the node with everything below it, like "Delete" in the Neos UI: the node is tagged `removed` in the requested dimension and its specializations. It disappears for every read at once and from the website once the editor publishes the change; until then the editor can publish or discard the deletion with its page, like any other change. A deleted node keeps its node name, so no other node of that name can be moved next to it.
+
 #### createVariant
 
 Creates an existing page in the request's `dimensions`, from the request's `sourceDimensions` - what the Neos dimension switcher offers as "Create empty" and "Create and copy".

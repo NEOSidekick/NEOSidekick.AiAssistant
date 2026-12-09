@@ -11,6 +11,7 @@ use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Node;
+use Neos\ContentRepository\Core\Projection\ContentGraph\VisibilityConstraints;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
@@ -137,6 +138,8 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
         $this->assertFalse($this->findNode('text-fallback', $this->generalization)->tags->contain(NeosSubtreeTag::disabled()));
         $this->assertNull($this->findNode('text-inner', $this->specialization));
         $this->assertNotNull($this->findNode('text-inner', $this->generalization));
+        $this->assertTrue($this->findStoredNode('text-inner', $this->specialization)->tags->withoutInherited()->contain(NeosSubtreeTag::removed()));
+        $this->assertFalse($this->findStoredNode('text-inner', $this->generalization)->tags->contain(NeosSubtreeTag::removed()));
 
         $this->publishUserWorkspaceToLive();
         $this->assertNull($this->findNode('text-inner', $this->specialization, 'live'));
@@ -346,6 +349,17 @@ class NodePatchServiceDimensionFallbackTest extends FunctionalTestCase
     private function findNode(string $nodeName, string $language, ?string $workspace = null): ?Node
     {
         return $this->subgraph($workspace ?? $this->currentUserWorkspace, $language)->findNodeById($this->ids[$nodeName]);
+    }
+
+    /**
+     * The node as stored in the user workspace, whatever its subtree tags.
+     */
+    private function findStoredNode(string $nodeName, string $language): ?Node
+    {
+        return $this->contentRepository
+            ->getContentGraph(WorkspaceName::fromString($this->currentUserWorkspace))
+            ->getSubgraph($this->dimensionSpacePoint($language), VisibilityConstraints::createEmpty())
+            ->findNodeById($this->ids[$nodeName]);
     }
 
     private function visitorSubgraph(string $language): ContentSubgraphInterface

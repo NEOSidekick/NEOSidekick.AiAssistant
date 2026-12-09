@@ -21,8 +21,8 @@ use Neos\ContentRepository\Core\Feature\NodeMove\Dto\RelationDistributionStrateg
 use Neos\ContentRepository\Core\Feature\NodeReferencing\Command\SetNodeReferences;
 use Neos\ContentRepository\Core\Feature\NodeReferencing\Dto\NodeReferencesForName;
 use Neos\ContentRepository\Core\Feature\NodeReferencing\Dto\NodeReferencesToWrite;
-use Neos\ContentRepository\Core\Feature\NodeRemoval\Command\RemoveNodeAggregate;
 use Neos\ContentRepository\Core\Feature\NodeVariation\Command\CreateNodeVariant;
+use Neos\ContentRepository\Core\Feature\SubtreeTagging\Command\TagSubtree;
 use Neos\ContentRepository\Core\Projection\ContentGraph\ContentSubgraphInterface;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
 use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindClosestNodeFilter;
@@ -1071,12 +1071,13 @@ class NodePatchService
 
             $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
             $this->rememberDocumentsBelow($node->aggregateId, $subgraph);
-            // allSpecializations is the closest equivalent to the old variant-scoped remove()
-            $contentRepository->handle(RemoveNodeAggregate::create(
+            // A soft removal like "Delete" in the Neos UI (Remove): the editor publishes or discards it with the page
+            $contentRepository->handle(TagSubtree::create(
                 $subgraph->getWorkspaceName(),
                 $node->aggregateId,
                 $subgraph->getDimensionSpacePoint(),
-                NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS
+                NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS,
+                NeosSubtreeTag::removed()
             ));
 
             return $node->aggregateId->value;

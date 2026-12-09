@@ -546,17 +546,21 @@ class PatchValidatorTest extends FunctionalTestCase
     }
 
     /**
-     * The name is only taken as long as the batch leaves the sibling where it is.
+     * deleteNode tags the sibling removed like the Neos UI, so it stays in the content graph with its name.
      */
     #[Test]
-    public function aMoveIntoTheNameOfASiblingTheBatchDeletesPasses(): void
+    public function aSiblingTheBatchDeletesKeepsItsName(): void
     {
-        $this->validate([
+        $exception = $this->expectFailure([
             ['operation' => 'deleteNode', 'nodeId' => $this->pageId],
             ['operation' => 'moveNode', 'nodeId' => $this->samePathSegmentPageId, 'targetNodeId' => $this->siteId, 'position' => 'into'],
         ]);
 
-        $this->addToAssertionCount(1);
+        self::assertSame(1, $exception->getPatchIndex());
+        self::assertSame(
+            'Node "' . $this->samePathSegmentPageId . '" cannot be moved into node "' . $this->siteId . '": it already has a child node named "validator-test", and node names are unique among siblings.',
+            $exception->getMessage()
+        );
     }
 
     /**
@@ -638,7 +642,7 @@ class PatchValidatorTest extends FunctionalTestCase
     }
 
     /**
-     * The content repository removes a root node only in all dimensions at once (RemoveNodeAggregate).
+     * Neos refuses to tag a root node removed (NeosSubtreeTaggingConstraintChecks).
      */
     #[Test]
     public function aRootNodeCannotBeDeleted(): void

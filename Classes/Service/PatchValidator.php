@@ -628,7 +628,8 @@ class PatchValidator
 
     /**
      * A root node spans the whole content repository: it refuses to move one
-     * (ConstraintChecks::requireNodeAggregateToNotBeRoot()) and to remove one in a single dimension.
+     * (ConstraintChecks::requireNodeAggregateToNotBeRoot()), and Neos refuses to tag one removed
+     * (NeosSubtreeTaggingConstraintChecks).
      *
      * @throws PatchFailedException
      */
@@ -648,8 +649,9 @@ class PatchValidator
 
     /**
      * Auto-created child nodes are part of their parent's node type: the content repository refuses
-     * to move or remove them (ConstraintChecks::requireNodeAggregateToBeUntethered()), so a batch
-     * that asks for it is refused before any of its patches is executed.
+     * to move them (ConstraintChecks::requireNodeAggregateToBeUntethered()) and Neos to tag them removed
+     * (NeosSubtreeTaggingConstraintChecks), so a batch that asks for it is refused before any of its
+     * patches is executed.
      *
      * @throws PatchFailedException
      */
@@ -730,8 +732,9 @@ class PatchValidator
      * requireNodeAggregateToCoverDimensionSpacePoints()), and the node's name must be free under the new
      * parent in every dimension (requireNodeNameToBeUncovered()).
      *
-     * All are checked against the state the batch has built up: a sibling this batch moves away or deletes
-     * entirely does not count as a collision, a node it moved under the new parent before does.
+     * All are checked against the state the batch has built up: a sibling this batch moves away does not count
+     * as a collision, a node it moved under the new parent before does. A sibling the batch deletes keeps its
+     * name, because deleteNode only tags it removed.
      *
      * @throws PatchFailedException
      */
@@ -804,8 +807,7 @@ class PatchValidator
     /**
      * Whether a node other than the moved one carries the name under the new parent once the earlier patches
      * of the batch are applied: an auto-created child of the parent, a node the batch moved there before, or
-     * the child the content graph has there in any dimension, unless the batch moves that child away or
-     * deletes it entirely.
+     * the child the content graph has there in any dimension, unless the batch moves that child away.
      */
     private function isNodeNameTaken(NodeName $name, NodeAggregateId $movedNodeAggregateId, NodeDescriptor $newParent, ContentSubgraphInterface $subgraph, ContentRepository $contentRepository): bool
     {
@@ -818,7 +820,7 @@ class PatchValidator
             $isOtherNodeOfThatNameUnderTheNewParent = $nodeAggregateId !== $movedNodeAggregateId->value
                 && $nodeName->equals($name)
                 && $this->isSameNode($this->movedNodeParents[$nodeAggregateId], $newParent);
-            if ($isOtherNodeOfThatNameUnderTheNewParent && !$this->isDeletedEntirely($nodeAggregateId, $subgraph, $contentRepository)) {
+            if ($isOtherNodeOfThatNameUnderTheNewParent) {
                 return true;
             }
         }
@@ -833,29 +835,8 @@ class PatchValidator
             return false;
         }
         $siblingId = $sibling->nodeAggregateId->value;
-        $siblingIsMovedAway = isset($this->movedNodeParents[$siblingId]) && !$this->isSameNode($this->movedNodeParents[$siblingId], $newParent);
 
-        return !$siblingIsMovedAway && !$this->isDeletedEntirely($siblingId, $subgraph, $contentRepository);
-    }
-
-    /**
-     * Whether the batch deletes the stored node in every dimension it exists in: deleteNode removes the
-     * variant in the requested dimension and its specializations, a variant elsewhere stays.
-     *
-     * A surviving variant is assumed to stay under the same parent. With parents that differ per dimension
-     * this refuses a batch the content repository would accept, which is safe; the reverse is not.
-     */
-    private function isDeletedEntirely(string $nodeAggregateId, ContentSubgraphInterface $subgraph, ContentRepository $contentRepository): bool
-    {
-        if (!isset($this->deletedStoredNodeIds[$nodeAggregateId])) {
-            return false;
-        }
-        $nodeAggregate = $contentRepository->getContentGraph($subgraph->getWorkspaceName())
-            ->findNodeAggregateById(NodeAggregateId::fromString($nodeAggregateId));
-
-        return $nodeAggregate === null || $nodeAggregate->coveredDimensionSpacePoints
-            ->getDifference($contentRepository->getVariationGraph()->getSpecializationSet($subgraph->getDimensionSpacePoint()))
-            ->isEmpty();
+        return !isset($this->movedNodeParents[$siblingId]) || $this->isSameNode($this->movedNodeParents[$siblingId], $newParent);
     }
 
     /**

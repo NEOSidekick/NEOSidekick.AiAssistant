@@ -28,7 +28,7 @@
           position: 10
           editor: 'NEOSidekick.AiAssistant/Inspector/Editors/FocusKeywordEditor'
           editorOptions:
-            placeholder: i18n
+            placeholder: 'NEOSidekick.AiAssistant:NodeTypes.Mixin.AiPageBriefing:properties.focusKeyword.textAreaEditor.placeholder'
             module: 'focus_keyword_generator'
             arguments:
               content: 'SidekickClientEval:documentContent'

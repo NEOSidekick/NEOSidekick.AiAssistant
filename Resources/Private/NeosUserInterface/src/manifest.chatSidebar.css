@@ -16,6 +16,7 @@ body {
 /* --neosidekick-sidebar-chosen-width is set on the body once the editor dragged the edge. */
 .neosidekick_appWrapper--sidebar-open {
   --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 402px);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, var(--neosidekick-sidebar-width));
 }
 
 @media screen and (max-width: 1480px) {

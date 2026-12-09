@@ -1435,6 +1435,21 @@ This architecture ensures:
 
 ---
 
+## App Contract Fixtures
+
+`Tests/Fixtures/AppContract/` holds one JSON example of every response and message this plugin
+line sends to the assistant app. The app keeps copies (per plugin line) and runs its parsers against
+them. Tests keep them from drifting:
+
+| Fixture | Checked by |
+|---------|------------|
+| `apply-patches-success.json`, `apply-patches-partial-failure.json`, `document-nodes.json` | `Tests/Functional/AppContract/AppContractFixturesTest.php`: the real response has the fixture's keys and JSON types |
+| `page-changed.json` | `src/manifest.watchPageContent.test.js` (Neos UI plugin): the message equals the fixture |
+| `content-tree-response.json` | `src/Service/contentTreeRequest.test.ts`: the message equals the fixture |
+| `review-result.json` | `src/Service/ContentCanvasService.review.test.js`: the message equals the fixture |
+
+Change a fixture together with the response it describes, and tell the app.
+
 ## Security Considerations
 
 1. **Authentication**: Access is gated by an RS256 agent JWT (see [Authentication](#authentication)), not a static API key. The token expires one hour after it was minted and is renewed through the refresh endpoint; only legacy `kid`-less HS256 tokens are bound to the backend session they were minted from.

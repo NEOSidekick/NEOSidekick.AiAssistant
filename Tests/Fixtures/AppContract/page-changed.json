@@ -1,0 +1,64 @@
+{
+  "version": "1.0",
+  "eventName": "page-changed",
+  "data": {
+    "url": "https://example.com/neos/preview?node=%7B%22contentRepositoryId%22%3A%22default%22%2C%22workspaceName%22%3A%22user-editor%22%2C%22dimensionSpacePoint%22%3A%7B%22language%22%3A%22de%22%7D%2C%22aggregateId%22%3A%22cfd828ae-4540-4ad1-852f-36a2a2324fde%22%7D",
+    "title": "About us",
+    "content": "<main><h1>About us</h1><p>Our team</p></main>",
+    "structuredContent": [
+      {
+        "contextPath": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"cfd828ae-4540-4ad1-852f-36a2a2324fde\"}",
+        "identifier": "cfd828ae-4540-4ad1-852f-36a2a2324fde",
+        "name": "about",
+        "nodeType": "Neos.Demo:Document.Page",
+        "parent": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"a0b1c2d3-0000-4000-8000-000000000001\"}",
+        "properties": {
+          "title": "About us",
+          "uriPathSegment": "about"
+        },
+        "children": [
+          {
+            "contextPath": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"5b6c7d8e-1111-4000-8000-000000000002\"}",
+            "nodeType": "Neos.Neos:ContentCollection"
+          }
+        ]
+      },
+      {
+        "contextPath": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"5b6c7d8e-1111-4000-8000-000000000002\"}",
+        "identifier": "5b6c7d8e-1111-4000-8000-000000000002",
+        "name": "main",
+        "nodeType": "Neos.Neos:ContentCollection",
+        "parent": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"cfd828ae-4540-4ad1-852f-36a2a2324fde\"}",
+        "properties": {},
+        "children": [
+          {
+            "contextPath": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"9e8d7c6b-2222-4000-8000-000000000003\"}",
+            "nodeType": "Neos.Demo:Content.Text"
+          }
+        ]
+      },
+      {
+        "contextPath": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"9e8d7c6b-2222-4000-8000-000000000003\"}",
+        "identifier": "9e8d7c6b-2222-4000-8000-000000000003",
+        "name": "text-1",
+        "nodeType": "Neos.Demo:Content.Text",
+        "parent": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"5b6c7d8e-1111-4000-8000-000000000002\"}",
+        "properties": {
+          "text": "<p>Our team</p>"
+        },
+        "children": []
+      }
+    ],
+    "targetAudience": "Small businesses",
+    "pageBriefing": "Introduce the team.",
+    "focusKeyword": "team",
+    "documentNodeId": "cfd828ae-4540-4ad1-852f-36a2a2324fde",
+    "workspace": "user-editor",
+    "dimensions": {
+      "language": [
+        "de"
+      ]
+    },
+    "pageRevision": "1765280000000"
+  }
+}

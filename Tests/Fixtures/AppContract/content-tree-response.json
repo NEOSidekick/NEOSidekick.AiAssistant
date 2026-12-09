@@ -1,0 +1,74 @@
+{
+  "version": "1.0",
+  "eventName": "content-tree-response",
+  "data": {
+    "requestId": "chat-1:3",
+    "contentTree": {
+      "generatedAt": "2026-12-09T10:00:00.000Z",
+      "documentContextPath": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"cfd828ae-4540-4ad1-852f-36a2a2324fde\"}",
+      "rootNode": {
+        "id": "cfd828ae-4540-4ad1-852f-36a2a2324fde",
+        "nodeType": "Neos.Demo:Document.Page",
+        "properties": {
+          "title": "About us",
+          "uriPathSegment": "about"
+        },
+        "children": {
+          "main": {
+            "id": "5b6c7d8e-1111-4000-8000-000000000002",
+            "nodeType": "Neos.Neos:ContentCollection",
+            "allowedTypes": [
+              "Neos.Demo:Content.Text"
+            ],
+            "nodes": [
+              {
+                "id": "9e8d7c6b-2222-4000-8000-000000000003",
+                "nodeType": "Neos.Demo:Content.Text",
+                "properties": {
+                  "text": "<p>Our team</p>"
+                },
+                "children": {}
+              }
+            ]
+          }
+        }
+      }
+    },
+    "siteNodeName": "example",
+    "contentDimensions": {
+      "language": {
+        "label": "Language",
+        "defaultPreset": "de",
+        "presets": {
+          "de": {
+            "label": "Deutsch",
+            "values": [
+              "de"
+            ],
+            "sync": false
+          },
+          "de_CH": {
+            "label": "Schweizerdeutsch",
+            "values": [
+              "de_CH",
+              "de"
+            ],
+            "sync": false
+          },
+          "fr": {
+            "label": "Français",
+            "values": [
+              "fr"
+            ],
+            "sync": true
+          }
+        }
+      }
+    },
+    "activeDimensions": {
+      "language": [
+        "de"
+      ]
+    }
+  }
+}

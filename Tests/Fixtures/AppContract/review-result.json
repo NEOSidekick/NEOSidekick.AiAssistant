@@ -1,0 +1,33 @@
+{
+  "version": "1.0",
+  "eventName": "review-result",
+  "data": {
+    "reviewSessionId": "3f0c1a52-9b7e-4d21-8c3a-5e6f7a8b9c0d",
+    "result": {
+      "resultId": "6f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "action": "published",
+      "workspace": "user-editor",
+      "targetWorkspace": "live",
+      "changes": [
+        {
+          "nodeIdentifier": "9e8d7c6b-2222-4000-8000-000000000003",
+          "nodeAddress": "{\"contentRepositoryId\":\"default\",\"workspaceName\":\"user-editor\",\"dimensionSpacePoint\":{\"language\":\"de\"},\"aggregateId\":\"9e8d7c6b-2222-4000-8000-000000000003\"}",
+          "nodePath": "/sites/example/about/main/text-1",
+          "nodeType": "Neos.Demo:Content.Text",
+          "label": "Our team",
+          "removed": false,
+          "dimensions": {
+            "language": [
+              "de"
+            ]
+          },
+          "documentIdentifier": "cfd828ae-4540-4ad1-852f-36a2a2324fde",
+          "documentPath": "/sites/example/about",
+          "documentLabel": "About us"
+        }
+      ],
+      "remainingInScope": 0,
+      "scopeResolved": true
+    }
+  }
+}

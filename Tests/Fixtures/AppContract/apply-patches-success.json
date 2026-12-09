@@ -1,0 +1,30 @@
+{
+  "success": true,
+  "dryRun": false,
+  "results": [
+    {
+      "index": 0,
+      "operation": "updateNode",
+      "nodeId": "9e8d7c6b-2222-4000-8000-000000000003"
+    },
+    {
+      "index": 1,
+      "operation": "createNode",
+      "nodeId": "0f1e2d3c-3333-4000-8000-000000000004",
+      "createdNodes": [
+        {
+          "nodeId": "0f1e2d3c-3333-4000-8000-000000000004",
+          "nodeType": "Neos.Demo:Content.Text",
+          "nodeName": "",
+          "properties": {
+            "text": "<p>New paragraph</p>"
+          },
+          "depth": 0
+        }
+      ]
+    }
+  ],
+  "documentNodeIds": [
+    "cfd828ae-4540-4ad1-852f-36a2a2324fde"
+  ]
+}

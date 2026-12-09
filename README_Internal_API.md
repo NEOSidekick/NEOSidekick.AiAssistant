@@ -393,6 +393,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 
 ```json
 {
+  "nodeAddressing": "nodeAddress",
   "generatedAt": "2025-12-31T10:00:00+00:00",
   "workspace": "live",
   "dimensions": {
@@ -453,6 +454,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 
 | Field | Type | Description |
 |-------|------|-------------|
+| `nodeAddressing` | string | Always `nodeAddress`: node addresses the plugin sends to the assistant (e.g. `documentContextPath` of the content tree) are JSON node addresses (`{"contentRepositoryId", "workspaceName", "dimensionSpacePoint", "aggregateId"}`), not Neos 8 context paths. The chat iframe URL carries the same flag as the query parameter `nodeAddressing=nodeAddress`. Plugin 3.x (Neos 8) sends neither |
 | `generatedAt` | string | ISO 8601 timestamp |
 | `workspace` | string | Queried workspace name |
 | `dimensions` | object | Dimension values used |

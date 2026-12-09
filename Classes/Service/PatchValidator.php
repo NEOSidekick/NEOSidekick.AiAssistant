@@ -409,6 +409,13 @@ class PatchValidator
 
         $this->refuseParentAboveSiteNodes($actualParent, 'created', $patchIndex, 'createNode', $patch->getPositionRelativeToNodeId());
 
+        // A parent the batch creates needs the edit right on its own parent to be created, so the editor may edit it
+        $actualParentStoredNode = $actualParent->getStoredNode();
+        $refusal = $actualParentStoredNode === null ? null : $this->nodeWritePermissionGuard->findCreateIntoRefusal($actualParentStoredNode);
+        if ($refusal !== null) {
+            throw new PatchFailedException($refusal, $patchIndex, 'createNode', $patch->getPositionRelativeToNodeId());
+        }
+
         if ($actualParent->getNodeType() === null) {
             throw new PatchFailedException(
                 sprintf('NodeType "%s" of the parent node is not known to the schema', $actualParent->getStoredNode()?->nodeTypeName->value),
@@ -455,6 +462,7 @@ class PatchValidator
 
         // Validate node exists
         $node = $this->resolveAnchor($patch->getNodeId(), 'nodeId', $patchIndex, 'updateNode', $subgraph, $contentRepository);
+        $this->refuseNodeTheEditorMayNotEdit($node, 'changed', $patchIndex, 'updateNode', $patch->getNodeId());
 
         $nodeType = $node->getNodeType();
         if ($nodeType === null) {
@@ -577,7 +585,7 @@ class PatchValidator
         // A node the batch creates needs the edit right on its parent to be created, so the editor may edit it
         $movedStoredNode = $node->getStoredNode();
         $newParentStoredNode = $newParentNode->getStoredNode();
-        $refusal = ($movedStoredNode === null ? null : $this->nodeWritePermissionGuard->findMoveRefusal($movedStoredNode))
+        $refusal = ($movedStoredNode === null ? null : $this->nodeWritePermissionGuard->findEditRefusal($movedStoredNode, 'moved'))
             ?? ($newParentStoredNode === null ? null : $this->nodeWritePermissionGuard->findMoveIntoRefusal($newParentStoredNode, $node->getLabel()));
         if ($refusal !== null) {
             throw new PatchFailedException($refusal, $patchIndex, 'moveNode', $patch->getNodeId());
@@ -616,6 +624,7 @@ class PatchValidator
         $this->requireNonRootNode($node, $patchIndex, 'deleteNode', $patch->getNodeId(), 'deleted');
         $this->requireUntetheredNode($node, $patchIndex, 'deleteNode', $patch->getNodeId(), 'deleted');
         $this->refuseSiteNode($node, $patchIndex, 'deleteNode', $patch->getNodeId(), 'deleted');
+        $this->refuseNodeTheEditorMayNotEdit($node, 'deleted', $patchIndex, 'deleteNode', $patch->getNodeId());
 
         // A deleted node stops being addressable, and it takes the nodes the batch would create
         // below it with it: later anchors on those refs are undefined
@@ -623,6 +632,20 @@ class PatchValidator
         $deletedStoredNode = $node->getStoredNode();
         if ($deletedStoredNode !== null) {
             $this->deletedStoredNodeIds[$deletedStoredNode->aggregateId->value] = $patchIndex;
+        }
+    }
+
+    /**
+     * A node the batch creates lies in a parent the editor may edit, as its createNode patch was checked.
+     *
+     * @throws PatchFailedException
+     */
+    private function refuseNodeTheEditorMayNotEdit(NodeDescriptor $node, string $verb, int $patchIndex, string $operation, string $anchor): void
+    {
+        $storedNode = $node->getStoredNode();
+        $refusal = $storedNode === null ? null : $this->nodeWritePermissionGuard->findEditRefusal($storedNode, $verb);
+        if ($refusal !== null) {
+            throw new PatchFailedException($refusal, $patchIndex, $operation, $anchor);
         }
     }
 

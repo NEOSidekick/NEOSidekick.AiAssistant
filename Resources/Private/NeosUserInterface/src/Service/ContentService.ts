@@ -117,13 +117,17 @@ export class ContentService {
                     documentContent = await this.getGuestFrameDocumentHtml();
                 }
                 // Functions
+                const DocumentUri = async () => {
+                    const doc = await this.getGuestFrameContentDocument();
+                    return doc?.querySelector<HTMLMetaElement>('meta[name="neosidekick-document-uri"]')?.content || doc?.URL;
+                };
                 const AssetUri = this.getImageMetadata
                 const AssetTitle = (assetObjectArray: any, fallbackToCleanedFilenameIfNothingIsSet?: boolean, fallbackValue?: string) => this.getAssetProperty('title', assetObjectArray, fallbackToCleanedFilenameIfNothingIsSet,  fallbackValue || '')
                 const AssetCaption = (assetObjectArray: any, fallbackToCleanedFilenameIfNothingIsSet?: boolean, fallbackValue?: string) => this.getAssetProperty('caption', assetObjectArray, fallbackToCleanedFilenameIfNothingIsSet,  fallbackValue || '')
                 const AsyncFunction = Object.getPrototypeOf(async function () {
                 }).constructor
-                const evaluateFn = new AsyncFunction('node,parentNode,documentTitle,documentContent,AssetUri,AssetTitle,AssetCaption', 'return ' + value.replace('SidekickClientEval:', '').replace('ClientEval:', ''));
-                return await evaluateFn(node, parentNode, documentTitle, documentContent, AssetUri, AssetTitle, AssetCaption)
+                const evaluateFn = new AsyncFunction('node,parentNode,documentTitle,documentContent,AssetUri,AssetTitle,AssetCaption,DocumentUri', 'return ' + value.replace('SidekickClientEval:', '').replace('ClientEval:', ''));
+                return await evaluateFn(node, parentNode, documentTitle, documentContent, AssetUri, AssetTitle, AssetCaption, DocumentUri)
             } catch (e) {
                 if (e instanceof AiAssistantError) {
                     throw e

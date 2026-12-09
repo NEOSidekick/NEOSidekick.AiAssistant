@@ -32,7 +32,7 @@
             module: 'focus_keyword_generator'
             arguments:
               content: 'SidekickClientEval:documentContent'
-              url: 'SidekickClientEval:node.properties.uriPathSegment'
+              url: 'SidekickClientEval:DocumentUri()'
     targetAudience:
       type: string
       ui:

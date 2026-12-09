@@ -56,6 +56,7 @@ export class ContentService {
                 }
 
                 // Functions
+                const DocumentUri = () => node.uri;
                 const AssetUri = () => {
                     throw new Error('ContentService.processClientEval() does not support AssetUri(...)');
                 }
@@ -63,8 +64,8 @@ export class ContentService {
                 const AssetCaption = (assetObjectArray: any, fallbackToCleanedFilenameIfNothingIsSet?: boolean, fallbackValue?: string) => this.getAssetProperty('caption', assetObjectArray, fallbackToCleanedFilenameIfNothingIsSet,  fallbackValue || '')
                 const AsyncFunction = Object.getPrototypeOf(async function () {
                 }).constructor
-                const evaluateFn = new AsyncFunction('node,parentNode,documentTitle,documentContent,AssetUri,AssetTitle,AssetCaption,property', 'return ' + value.replace('SidekickClientEval:', '').replace('ClientEval:', ''));
-                return await evaluateFn(node, parentNode, documentTitle, documentContent, AssetUri, AssetTitle, AssetCaption, property)
+                const evaluateFn = new AsyncFunction('node,parentNode,documentTitle,documentContent,AssetUri,AssetTitle,AssetCaption,property,DocumentUri', 'return ' + value.replace('SidekickClientEval:', '').replace('ClientEval:', ''));
+                return await evaluateFn(node, parentNode, documentTitle, documentContent, AssetUri, AssetTitle, AssetCaption, property, DocumentUri)
             } catch (e) {
                 if (e instanceof AiAssistantError) {
                     throw e
@@ -111,6 +112,7 @@ export class ContentService {
         return new Proxy({
             contextPath: item.nodeContextPath,
             nodeType: item.nodeTypeName,
+            uri: item.publicUri,
             properties: item.properties,
             dimensions: dimensionProxy,
         }, {

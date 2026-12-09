@@ -1,5 +1,14 @@
 prototype(Neos.Neos:Page) {
     head {
+        sidekickDocumentUri = Neos.Fusion:Tag {
+            @if.inBackend = ${renderingMode.isEdit || renderingMode.isPreview}
+            tagName = 'meta'
+            attributes.name = 'neosidekick-document-uri'
+            attributes.content = Neos.Neos:NodeUri {
+                node = ${q(documentNode).context({workspaceName: 'live', invisibleContentShown: false}).get(0) || documentNode}
+                absolute = true
+            }
+        }
         sidekick = Neos.Fusion:Template {
             @if.inBackend = ${renderingMode.isEdit || renderingMode.isPreview}
             templatePath = 'resource://NEOSidekick.AiAssistant/Public/GuestFrameStyle.html'

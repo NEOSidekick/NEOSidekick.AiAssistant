@@ -7,6 +7,7 @@ use Neos\Eel\ProtectedContextAwareInterface;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Http\BaseUriProvider;
 use Neos\Flow\Http\Exception as HttpException;
+use Neos\Flow\Mvc\ActionRequest;
 use Neos\Flow\Package\Exception as PackageException;
 use Neos\Flow\Package\PackageManager;
 use Neos\Flow\Persistence\Doctrine\PersistenceManager;
@@ -15,6 +16,8 @@ use Neos\Flow\Security\Cryptography\HashService;
 use Neos\Neos\Domain\Repository\DomainRepository;
 use Neos\Neos\Domain\Repository\SiteRepository;
 use Neos\Neos\Service\UserService;
+use NEOSidekick\AiAssistant\Service\ContentDimensionResolver;
+use NEOSidekick\AiAssistant\Service\SiteService;
 
 class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
 {
@@ -81,6 +84,12 @@ class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
     #[\Neos\Flow\Annotations\Inject]
     protected \NEOSidekick\AiAssistant\Service\ContentRepositoryProvider $contentRepositoryProvider;
 
+    #[Flow\Inject]
+    protected ContentDimensionResolver $contentDimensionResolver;
+
+    #[Flow\Inject]
+    protected SiteService $siteService;
+
     /**
      * @Flow\InjectConfiguration(package="Neos.Flow", path="session.cookie.samesite")
      * @var string|null
@@ -96,6 +105,20 @@ class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
     {
         $contentRepositoryId = $this->contentRepositoryProvider->getContentRepositoryId();
         return (new \Neos\Neos\Ui\Fusion\Helper\ContentDimensionsHelper())->contentDimensionsByName($contentRepositoryId);
+    }
+
+    /**
+     * The content dimensions as the assistant reads them, in the shape of the Neos 8 dimension
+     * presets: with the default preset and each value's fallback chain, which the Neos UI 9 store
+     * does not hold.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function assistantContentDimensions(ActionRequest $request): array
+    {
+        $site = $this->siteService->findSiteOfRequest(null, $request->getHttpRequest()->getUri()->getHost());
+
+        return $this->contentDimensionResolver->describeConfiguration($site);
     }
 
     public function isEnabled(): bool

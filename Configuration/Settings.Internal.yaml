@@ -61,6 +61,7 @@ Neos:
           # context; our internal helper resolves the default CR and delegates to it.
           contentDimensions: '${NEOSidekickInternal.contentDimensionsByName()}'
           syncLanguagePresets: '${NEOSidekickInternal.languageDimensionSyncPresets()}'
+          assistantContentDimensions: '${NEOSidekickInternal.assistantContentDimensions(request)}'
     modules:
       ai-assistant:
         label: 'NEOSidekick.AiAssistant:Module:label'

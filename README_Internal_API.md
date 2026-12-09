@@ -486,6 +486,8 @@ One entry per dimension, with the labels the editor sees in the dimension switch
 
 `values` is the value with its fallback chain, to send as `dimensions`. `sync` marks a value `apply-patches` refuses to write into. `constraints` is present when the value restricts the values of another dimension (`{<dimension>: {<value or "*">: allowed}}`).
 
+The Neos UI plugin sends the same object, for the site of the backend's host, as `contentDimensions` of its `content-tree-response` message to the assistant (frontend configuration `assistantContentDimensions`), not the Neos UI store, which holds neither `defaultPreset` nor fallback chains.
+
 #### Document Object
 
 | Field | Type | Description |

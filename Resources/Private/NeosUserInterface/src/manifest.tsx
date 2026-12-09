@@ -108,6 +108,7 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
     const handleContentTreeRequest = createContentTreeRequestHandler({
         contentTreeService,
         store,
+        contentDimensions: configuration.assistantContentDimensions,
         translate: (label: string) => globalRegistry.get('i18n').translate(label),
         iFrameApiService,
     });

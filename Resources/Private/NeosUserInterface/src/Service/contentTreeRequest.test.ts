@@ -23,6 +23,7 @@ describe('get-content-tree', () => {
         const handle = createContentTreeRequestHandler({
             contentTreeService: {getDocumentContentTree: () => ({rootNode: {id: 'abc'}}), getSiteNodeName: () => 'academy'},
             store: {getState: () => ({cr: {contentDimensions: {byName: {}, active: {language: ['de']}}}})},
+            contentDimensions: {},
             translate: (label: string) => label,
             iFrameApiService: createIFrameApiService(ASSISTANT_ORIGIN),
         });
@@ -74,11 +75,63 @@ describe('get-content-tree', () => {
         const handle = createContentTreeRequestHandler({
             contentTreeService: {getDocumentContentTree: () => null, getSiteNodeName: () => ''},
             store: {getState: () => ({})},
+            contentDimensions: null,
             translate: (label: string) => label,
             iFrameApiService: createIFrameApiService(ASSISTANT_ORIGIN),
         });
 
         expect(handle({data: {eventName: 'neosidekick-silent-authorize', data: {requestId: 'x'}}})).toBe(false);
         expect(postMessage).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * The Neos UI 9 store has no default preset and no fallback chains. The assistant gets the
+ * dimensions as the plugin describes them for it (the shape of document-nodes'
+ * contentDimensions), with labels the server could not translate translated here.
+ */
+describe('content dimensions of get-content-tree', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('are the configured description, not the Neos UI store', () => {
+        const postMessage = vi.fn();
+        vi.stubGlobal('document', {getElementById: () => ({dataset: {loaded: ''}, contentWindow: {postMessage}})});
+        vi.spyOn(console, 'log').mockImplementation(() => undefined);
+        const handle = createContentTreeRequestHandler({
+            contentTreeService: {getDocumentContentTree: () => null, getSiteNodeName: () => 'example'},
+            store: {getState: () => ({cr: {contentDimensions: {
+                byName: {language: {label: 'Store', presets: {de_CH: {values: ['de_CH']}}}},
+                active: {language: ['de_CH']},
+            }}})},
+            contentDimensions: {
+                language: {
+                    label: 'Vendor.Site:Main:dimension.language',
+                    defaultPreset: 'de',
+                    presets: {
+                        de: {label: 'Deutsch', values: ['de'], sync: false},
+                        de_CH: {label: 'Schweizerdeutsch', values: ['de_CH', 'de'], sync: false},
+                    },
+                },
+            },
+            translate: (label: string) => label === 'Vendor.Site:Main:dimension.language' ? 'Sprache' : label,
+            iFrameApiService: createIFrameApiService(ASSISTANT_ORIGIN),
+        });
+
+        handle({data: {version: '1.0', eventName: 'get-content-tree'}});
+
+        expect(postMessage.mock.calls[0][0].data.contentDimensions).toEqual({
+            language: {
+                label: 'Sprache',
+                defaultPreset: 'de',
+                presets: {
+                    de: {label: 'Deutsch', values: ['de'], sync: false},
+                    de_CH: {label: 'Schweizerdeutsch', values: ['de_CH', 'de'], sync: false},
+                },
+            },
+        });
+        expect(postMessage.mock.calls[0][0].data.activeDimensions).toEqual({language: ['de_CH']});
     });
 });

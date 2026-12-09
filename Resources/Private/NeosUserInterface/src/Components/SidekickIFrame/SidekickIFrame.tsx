@@ -155,6 +155,8 @@ export default class SidekickIFrame extends PureComponent<SidekickIFrameProps, S
         if (configuration?.pluginVersion) {
             iframeSrc.searchParams.append('pluginVersion', configuration.pluginVersion);
         }
+        // Neos 9 addresses nodes by JSON node addresses, Neos 8 (no parameter) by context paths.
+        iframeSrc.searchParams.append('nodeAddressing', 'nodeAddress');
         if (configuration?.referrer) {
             iframeSrc.searchParams.append('referral', configuration?.referrer);
         }

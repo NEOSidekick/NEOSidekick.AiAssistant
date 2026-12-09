@@ -89,7 +89,7 @@ class DocumentNodeListApiController extends ActionController
                 sortDirection: $sortDirection
             );
 
-            return json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+            return json_encode(['nodeAddressing' => 'nodeAddress'] + $result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
         } catch (\Exception $e) {
             $this->response->setStatusCode(400);
             return json_encode([

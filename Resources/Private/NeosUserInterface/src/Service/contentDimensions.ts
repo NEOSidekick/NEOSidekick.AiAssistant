@@ -1,9 +1,9 @@
 type Translate = (label: string) => string;
 
 /**
- * The content dimension configuration as the Neos UI holds it (`cr.contentDimensions.byName`),
- * with dimension and preset labels translated: they may be XLIFF ids, and the assistant should
- * get the labels the editor sees in the dimension switcher.
+ * The content dimension configuration with dimension and preset labels translated: they may be
+ * XLIFF ids the server could not translate, and the assistant should get the labels the editor
+ * sees in the dimension switcher.
  */
 export function translateContentDimensionLabels(contentDimensions: unknown, translate: Translate): unknown {
     if (!isRecord(contentDimensions)) {

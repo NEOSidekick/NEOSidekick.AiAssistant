@@ -10,11 +10,6 @@ properties:
       apiDomain: { type: string }
   chatSidebarEnabled: { type: boolean }
   languageDimensionName: { type: string }
-  modifyTextModal:
-    type: dictionary
-    additionalProperties: false
-    properties:
-      preferCustomPrompt: { type: boolean }
   altTextGeneratorModule:
     type: dictionary
     additionalProperties: false

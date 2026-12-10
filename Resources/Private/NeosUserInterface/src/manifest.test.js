@@ -61,7 +61,6 @@ function bootPlugin({neosUiConfiguration, isContentTreeRequest = () => true} = {
         },
         './Service/ContentTreeService': {ContentTreeService: function ContentTreeService() {}},
         './Service/contentTreeRequest': {createContentTreeRequestHandler: () => handlers.contentTreeRequest},
-        './actions': {reducer: noop},
         './manifest.editors': {__esModule: true, default: noop},
         './manifest.chatSidebar': {__esModule: true, default: noop},
         './manifest.watchPageContent': {__esModule: true, default: noop},
@@ -71,7 +70,6 @@ function bootPlugin({neosUiConfiguration, isContentTreeRequest = () => true} = {
     }, 'tsx');
 
     const globalRegistry = createRegistry();
-    globalRegistry.set('reducers', createRegistry());
     globalRegistry.set('sagas', createRegistry());
     const store = {getState: () => ({})};
     bootstrap(globalRegistry, {store, frontendConfiguration, configuration: neosUiConfiguration});

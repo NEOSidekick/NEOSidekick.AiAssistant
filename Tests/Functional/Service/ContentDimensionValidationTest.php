@@ -119,6 +119,7 @@ class ContentDimensionValidationTest extends FunctionalTestCase
         );
 
         $this->assertSame([$this->languageDimensionId()->value => [$this->primaryLanguage()]], $tree['dimensions']);
+        $this->assertSame($this->primaryLanguage(), $tree['contentLanguage']);
         $this->assertSame($this->pageId->value, $tree['rootNode']['id']);
     }
 
@@ -200,6 +201,7 @@ class ContentDimensionValidationTest extends FunctionalTestCase
         );
 
         $this->assertSame([$this->languageDimensionId()->value => [$this->mostGeneralLanguage()]], $result['dimensions']);
+        $this->assertSame($this->mostGeneralLanguage(), $result['contentLanguage']);
         $this->assertArrayNotHasKey('contentDimensions', $result);
     }
 

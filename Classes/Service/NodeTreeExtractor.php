@@ -57,7 +57,7 @@ class NodeTreeExtractor
      * @param array $dimensions The dimension values as the caller named them (e.g., ['language' => ['de']])
      * @param int|null $maxDepth Maximum depth for tree extraction (null uses default, prevents stack overflow)
      * @param string|null $requestHost Host of the incoming request; its site's default dimensions fill in what is not named
-     * @return array{generatedAt: string, workspace: string, dimensions: array, rootNode: array} `dimensions` are the ones the tree was read in
+     * @return array{generatedAt: string, workspace: string, dimensions: array, contentLanguage?: string, rootNode: array} `dimensions` are the ones the tree was read in, `contentLanguage` is their language when the site has a language dimension
      * @throws \InvalidArgumentException When node is not found
      * @throws InvalidContentDimensionsException When the dimensions are not configured on this site
      */
@@ -68,6 +68,7 @@ class NodeTreeExtractor
             'dimensions',
             $this->siteService->findSiteOfRequest(null, $requestHost)
         );
+        $contentLanguage = $this->contentDimensionResolver->languageOf($dimensionSpacePoint);
         $contentRepository = $this->contentRepositoryProvider->getContentRepository();
         $subgraph = $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $dimensionSpacePoint);
         $node = $subgraph->findNodeById(NodeAggregateId::fromString($nodeId));
@@ -85,6 +86,7 @@ class NodeTreeExtractor
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
             'workspace' => $workspace,
             'dimensions' => $this->contentDimensionResolver->describeDimensionSpacePoint($dimensionSpacePoint),
+            ...($contentLanguage !== null ? ['contentLanguage' => $contentLanguage] : []),
             'rootNode' => $this->extractNode($node, 0, $effectiveMaxDepth),
         ];
     }

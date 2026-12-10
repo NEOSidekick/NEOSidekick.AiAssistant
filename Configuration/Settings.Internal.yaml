@@ -53,6 +53,7 @@ Neos:
           domain: '${NEOSidekickInternal.domain()}'
           referrer: '${NEOSidekickInternal.referrer()}'
           defaultLanguage: '${NEOSidekickInternal.defaultLanguage()}'
+          languageDimensionName: '${NEOSidekickInternal.languageDimensionName()}'
           chatSidebarEnabled: '${NEOSidekickInternal.chatSidebarEnabled()}'
           userInterfaceLanguage: '${q(user).property(''preferences.interfaceLanguage'') || Configuration.setting(''Neos.Neos.userInterface.defaultLanguage'')}'
           # Neos 9: the core helper requires a ContentRepositoryId not available in this Eel

@@ -259,6 +259,15 @@ class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
         return !$this->packageManager->isPackageAvailable('Webandco.AssetUsageCache');
     }
 
+    /**
+     * The name of the content dimension that holds the language, so the UI and the assistant read
+     * the active language from it instead of assuming the dimension is called `language`.
+     */
+    public function languageDimensionName(): string
+    {
+        return $this->languageDimensionName ?: 'language';
+    }
+
     public function languageDimensionValues(): array
     {
         $languageDimension = $this->getLanguageDimension();

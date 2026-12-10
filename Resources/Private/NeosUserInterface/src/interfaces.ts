@@ -13,6 +13,11 @@ export interface SidekickFrontendConfiguration {
     domain: string;
     referrer: string;
     defaultLanguage: string;
+    /**
+     * Name of the content dimension that holds the language. Optional: readers fall back to
+     * `language` when it is missing.
+     */
+    languageDimensionName?: string;
     chatSidebarEnabled: boolean;
     userInterfaceLanguage: string;
     /** The content dimensions in the shape of document-nodes' `contentDimensions`; an empty array without dimensions. */

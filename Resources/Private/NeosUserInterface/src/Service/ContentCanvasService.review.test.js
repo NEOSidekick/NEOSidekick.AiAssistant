@@ -22,7 +22,7 @@ const page = {
 };
 const contactPath = '/<Neos.Neos:Sites>/example/contact';
 
-function setup({cached = [], response = [page], blocked = false, documentPath = currentPath, failure = false} = {}) {
+function setup({cached = [], response = [page], blocked = false, documentPath = currentPath, siteNode = currentPath, failure = false} = {}) {
     const events = [];
     const queries = [];
     const destinations = [];
@@ -65,7 +65,7 @@ function setup({cached = [], response = [page], blocked = false, documentPath = 
             : {getRole: () => 'Neos.Neos:Document', getSubTypesOf: () => ['Example:Page']}},
         {getState: () => ({cr: {nodes: {
             documentNode: activePath,
-            siteNode: currentPath,
+            siteNode,
             byContextPath: Object.fromEntries(cached.map(n => [n.contextPath, n]))
         }}}), dispatch: event => events.push(event)},
         {listenToMessages: fn => {handler = fn;}, sendReviewResult: (...args) => forwarded.push(args)}
@@ -178,6 +178,21 @@ for (const [label, response] of [
         assert.equal(fixture.events.length, 1);
     });
 }
+
+test('resolves a Neos 8 context path that ends after the workspace on a site without content dimensions', async () => {
+    const sitePath = nodeAddress(siteIdentifier, {});
+    const fixture = setup({documentPath: sitePath, siteNode: sitePath, response: [{...page, contextPath: nodeAddress(identifier, {})}]});
+    await fixture.clickDocuments(['/sites/example/contact@user-author']);
+    assertReview(fixture, [nodeAddress(identifier, {})]);
+    assert.deepEqual(fixture.queries, [{context: sitePath, selector: contactPath}]);
+});
+
+test('rejects a context path that ends after the workspace on a site with content dimensions', async () => {
+    const fixture = setup();
+    await fixture.clickDocuments([identifier, '/sites/example/contact@user-editor']);
+    assert.deepEqual(fixture.opened, []);
+    assert.equal(fixture.events[0][1], 'The review link contains an invalid page or dimension selection.');
+});
 
 test('rejects malformed lists and incomplete dimension contexts as a whole', async () => {
     for (const documents of [

@@ -680,7 +680,7 @@ export class ContentCanvasService {
                 : null;
         }
         // The agent may still write a Neos 8 context path around the node path the backend gave it.
-        const match = /^\/(?:sites|<Neos\.Neos:Sites>)((?:\/[a-z0-9-]+)+)(?:@[a-z0-9-]+;(.+))?$/.exec(document);
+        const match = /^\/(?:sites|<Neos\.Neos:Sites>)((?:\/[a-z0-9-]+)+)(@[a-z0-9-]+(?:;(.+))?)?$/.exec(document);
         if (!match) {
             return null;
         }
@@ -688,8 +688,13 @@ export class ContentCanvasService {
         if (match[2] === undefined) {
             return {path, dimensionSpacePoint: null};
         }
+        if (match[3] === undefined) {
+            // Neos 8 ends the context path after the workspace on a site without dimensions. Elsewhere
+            // it names no variant, and Workspace Review would show all of them.
+            return Object.keys(currentAddress.dimensionSpacePoint).length === 0 ? {path, dimensionSpacePoint: {}} : null;
+        }
         const dimensionSpacePoint: Record<string, string> = {};
-        for (const dimension of match[2].split('&')) {
+        for (const dimension of match[3].split('&')) {
             // Neos 8 lists the fallback chain; its first value is the dimension space point.
             const pair = /^([a-zA-Z_]+)=([^=&;@?#\s,]+)(?:,[^=&;@?#\s,]+)*$/.exec(dimension);
             if (!pair || Object.prototype.hasOwnProperty.call(dimensionSpacePoint, pair[1])) {

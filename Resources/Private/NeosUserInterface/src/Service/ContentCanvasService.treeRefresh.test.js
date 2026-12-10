@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {test} from 'vitest';
+import {beforeEach, describe, test} from 'vitest';
 import {createContentRepository, createHostStore, loadContentCanvasService, nodes} from '../../testing/neosUiHost.js';
+import {neosSites, siteWithDimensions} from '../../testing/neosSites.js';
 
 // A write from a chat the editor does not look at refreshes the document tree in the real
 // Neos UI 9.1.6 node store (see testing/neosUiHost.js), while the editor keeps working.
@@ -16,8 +17,11 @@ const idMain = '2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f';
 const write = documentNodeIds => ({sourceTool: 'apply-patches', toolCallId: 'call-1', documentNodeIds});
 const nodeTreeConfiguration = {loadingDepth: 4, presets: {default: {baseNodeType: 'Neos.Neos:Document'}}};
 
+/** The dimension space point of the site the current test runs on. */
+let dimensionSpacePoint = siteWithDimensions.dimensionSpacePoint;
+
 function setup({pages = {[site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB, [`${site}/b/c`]: idC}, open = `${site}/a`, configuration = nodeTreeConfiguration} = {}) {
-    const repository = createContentRepository({workspaceName: 'user-editor', dimensionSpacePoint: {language: 'de'}, pages});
+    const repository = createContentRepository({workspaceName: 'user-editor', dimensionSpacePoint, pages});
     const cp = repository.contextPath;
     const openPage = cp(open);
     const contentCollection = repository.address(idMain);
@@ -38,130 +42,137 @@ function setup({pages = {[site]: idSite, [`${site}/a`]: idA, [`${site}/b`]: idB,
     return {repository, host, service, cp, text};
 }
 
-test('keeps the page the editor opened while a background tree refresh is in flight', async () => {
-    const {repository, host, service, cp} = setup();
-    await service.reloadContent(write([idC]));
-    assert.equal(repository.openRequests, 1);
+for (const neosSite of neosSites) describe(neosSite.name, () => {
+    beforeEach(() => {
+        dimensionSpacePoint = neosSite.dimensionSpacePoint;
+    });
 
-    host.openPage(cp(`${site}/b`));
-    await repository.respond();
+    test('keeps the page the editor opened while a background tree refresh is in flight', async () => {
+        const {repository, host, service, cp} = setup();
+        await service.reloadContent(write([idC]));
+        assert.equal(repository.openRequests, 1);
 
-    assert.equal(host.state.cr.nodes.documentNode, cp(`${site}/b`));
-});
+        host.openPage(cp(`${site}/b`));
+        await repository.respond();
 
-test('removes a deleted first child from the document tree', async () => {
-    const {repository, host, service, cp} = setup({open: `${site}/b/c`});
-    repository.remove(`${site}/a`);
-    await service.reloadContent(write([idA, idSite]));
-    await repository.respond();
+        assert.equal(host.state.cr.nodes.documentNode, cp(`${site}/b`));
+    });
 
-    assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/b`)]);
-});
+    test('removes a deleted first child from the document tree', async () => {
+        const {repository, host, service, cp} = setup({open: `${site}/b/c`});
+        repository.remove(`${site}/a`);
+        await service.reloadContent(write([idA, idSite]));
+        await repository.respond();
 
-test('removes a deleted last child from the document tree', async () => {
-    const {repository, host, service, cp} = setup();
-    repository.remove(`${site}/b`);
-    await service.reloadContent(write([idB, idC, idSite]));
-    await repository.respond();
+        assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/b`)]);
+    });
 
-    assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`)]);
-});
+    test('removes a deleted last child from the document tree', async () => {
+        const {repository, host, service, cp} = setup();
+        repository.remove(`${site}/b`);
+        await service.reloadContent(write([idB, idC, idSite]));
+        await repository.respond();
 
-test('removes a deleted only child from the document tree', async () => {
-    const {repository, host, service, cp} = setup();
-    repository.remove(`${site}/b/c`);
-    await service.reloadContent(write([idC, idB]));
-    await repository.respond();
+        assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`)]);
+    });
 
-    assert.deepEqual(host.childPaths(cp(`${site}/b`)), []);
-});
+    test('removes a deleted only child from the document tree', async () => {
+        const {repository, host, service, cp} = setup();
+        repository.remove(`${site}/b/c`);
+        await service.reloadContent(write([idC, idB]));
+        await repository.respond();
 
-test('shows a moved page only under its new parent', async () => {
-    const {repository, host, service, cp} = setup();
-    const movedPage = cp(`${site}/b/c`);
-    repository.move(`${site}/b/c`, site);
-    await service.reloadContent(write([idC, idB, idSite]));
-    await repository.respond();
+        assert.deepEqual(host.childPaths(cp(`${site}/b`)), []);
+    });
 
-    assert.deepEqual(host.childPaths(cp(`${site}/b`)), []);
-    // A node address does not change when the node moves.
-    assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`), cp(`${site}/b`), movedPage]);
-    assert.equal(host.state.cr.nodes.byContextPath[movedPage].parent, cp(site));
-});
+    test('shows a moved page only under its new parent', async () => {
+        const {repository, host, service, cp} = setup();
+        const movedPage = cp(`${site}/b/c`);
+        repository.move(`${site}/b/c`, site);
+        await service.reloadContent(write([idC, idB, idSite]));
+        await repository.respond();
 
-test('keeps the editor selection and the content of the open page', async () => {
-    const {repository, host, service, cp, text} = setup();
-    host.store.dispatch(nodes.actions.focus(text, 'page/main/text'));
-    await service.reloadContent(write([idC]));
-    await repository.respond();
+        assert.deepEqual(host.childPaths(cp(`${site}/b`)), []);
+        // A node address does not change when the node moves.
+        assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`), cp(`${site}/b`), movedPage]);
+        assert.equal(host.state.cr.nodes.byContextPath[movedPage].parent, cp(site));
+    });
 
-    assert.deepEqual(host.state.cr.nodes.focused, {fusionPath: 'page/main/text', contextPaths: [text]});
-    assert.deepEqual(host.childPaths(cp(`${site}/a`)), [repository.address(idMain)]);
-});
+    test('keeps the editor selection and the content of the open page', async () => {
+        const {repository, host, service, cp, text} = setup();
+        host.store.dispatch(nodes.actions.focus(text, 'page/main/text'));
+        await service.reloadContent(write([idC]));
+        await repository.respond();
 
-test('asks for the nodes the Neos page tree shows', async () => {
-    const {repository, host, service, cp} = setup();
-    host.state.ui.pageTree.toggled = [cp(`${site}/b`)];
-    host.store.dispatch(nodes.actions.copy(cp(`${site}/b/c`)));
-    await service.reloadContent(write([idC]));
+        assert.deepEqual(host.state.cr.nodes.focused, {fusionPath: 'page/main/text', contextPaths: [text]});
+        assert.deepEqual(host.childPaths(cp(`${site}/a`)), [repository.address(idMain)]);
+    });
 
-    assert.deepEqual(repository.treeRequests, [{
-        contextPaths: [cp(site), cp(`${site}/a`)],
-        args: ['Neos.Neos:Document', 4, [cp(`${site}/b`)], [cp(`${site}/b/c`)]],
-        usage: 'PAGE_TREE',
-    }]);
-});
+    test('asks for the nodes the Neos page tree shows', async () => {
+        const {repository, host, service, cp} = setup();
+        host.state.ui.pageTree.toggled = [cp(`${site}/b`)];
+        host.store.dispatch(nodes.actions.copy(cp(`${site}/b/c`)));
+        await service.reloadContent(write([idC]));
 
-test('asks with the loading depth and the base node type the page tree is configured with', async () => {
-    const {repository, service} = setup({configuration: {loadingDepth: 2, presets: {default: {baseNodeType: 'Acme.Site:Page'}}}});
-    await service.reloadContent(write([idC]));
+        assert.deepEqual(repository.treeRequests, [{
+            contextPaths: [cp(site), cp(`${site}/a`)],
+            args: ['Neos.Neos:Document', 4, [cp(`${site}/b`)], [cp(`${site}/b/c`)]],
+            usage: 'PAGE_TREE',
+        }]);
+    });
 
-    assert.deepEqual(repository.treeRequests[0].args.slice(0, 2), ['Acme.Site:Page', 2]);
-});
+    test('asks with the loading depth and the base node type the page tree is configured with', async () => {
+        const {repository, service} = setup({configuration: {loadingDepth: 2, presets: {default: {baseNodeType: 'Acme.Site:Page'}}}});
+        await service.reloadContent(write([idC]));
 
-test('asks with the defaults of Neos when the page tree is not configured', async () => {
-    const {repository, service} = setup({configuration: {}});
-    await service.reloadContent(write([idC]));
+        assert.deepEqual(repository.treeRequests[0].args.slice(0, 2), ['Acme.Site:Page', 2]);
+    });
 
-    assert.deepEqual(repository.treeRequests[0].args.slice(0, 2), ['Neos.Neos:Document', 4]);
-});
+    test('asks with the defaults of Neos when the page tree is not configured', async () => {
+        const {repository, service} = setup({configuration: {}});
+        await service.reloadContent(write([idC]));
 
-test('does nothing with the tree of a language the editor has left while it was loading', async () => {
-    const {repository, host, service} = setup();
-    repository.remove(`${site}/b`);
-    await service.reloadContent(write([idB, idC, idSite]));
+        assert.deepEqual(repository.treeRequests[0].args.slice(0, 2), ['Neos.Neos:Document', 4]);
+    });
 
-    // A language switch gives the store another site node and another open page.
-    const english = identifier => JSON.stringify({contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint: {language: 'en'}, aggregateId: identifier});
-    host.store.dispatch(nodes.actions.setDocumentNode(english(idA), english(idSite)));
-    const dispatchedBefore = host.dispatched.length;
-    await repository.respond();
+    // Switches languages, which a site without dimensions cannot.
+    test.runIf(neosSite === siteWithDimensions)('does nothing with the tree of a language the editor has left while it was loading', async () => {
+        const {repository, host, service} = setup();
+        repository.remove(`${site}/b`);
+        await service.reloadContent(write([idB, idC, idSite]));
 
-    assert.deepEqual(host.dispatched.slice(dispatchedBefore), []);
-});
+        // A language switch gives the store another site node and another open page.
+        const english = identifier => JSON.stringify({contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint: {language: 'en'}, aggregateId: identifier});
+        host.store.dispatch(nodes.actions.setDocumentNode(english(idA), english(idSite)));
+        const dispatchedBefore = host.dispatched.length;
+        await repository.respond();
 
-test('applies only the newest tree response when an older one arrives last', async () => {
-    const {repository, host, service, cp} = setup();
-    await service.reloadContent(write([idB]));
-    repository.remove(`${site}/b`);
-    await service.reloadContent(write([idB, idC, idSite]));
+        assert.deepEqual(host.dispatched.slice(dispatchedBefore), []);
+    });
 
-    await repository.respond(1);
-    await repository.respond(0);
+    test('applies only the newest tree response when an older one arrives last', async () => {
+        const {repository, host, service, cp} = setup();
+        await service.reloadContent(write([idB]));
+        repository.remove(`${site}/b`);
+        await service.reloadContent(write([idB, idC, idSite]));
 
-    assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`)]);
-});
+        await repository.respond(1);
+        await repository.respond(0);
 
-test('ignores an older tree response that arrives before the newest one', async () => {
-    const {repository, host, service, cp} = setup();
-    repository.move(`${site}/b/c`, site);
-    await service.reloadContent(write([idC]));
-    repository.remove(`${site}/c`);
-    await service.reloadContent(write([idC]));
+        assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`)]);
+    });
 
-    await repository.respond(0);
-    assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`), cp(`${site}/b`)], 'the older response is not applied');
-    await repository.respond(1);
-    assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`), cp(`${site}/b`)]);
-    assert.deepEqual(host.childPaths(cp(`${site}/b`)), []);
+    test('ignores an older tree response that arrives before the newest one', async () => {
+        const {repository, host, service, cp} = setup();
+        repository.move(`${site}/b/c`, site);
+        await service.reloadContent(write([idC]));
+        repository.remove(`${site}/c`);
+        await service.reloadContent(write([idC]));
+
+        await repository.respond(0);
+        assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`), cp(`${site}/b`)], 'the older response is not applied');
+        await repository.respond(1);
+        assert.deepEqual(host.childPaths(cp(site)), [cp(`${site}/a`), cp(`${site}/b`)]);
+        assert.deepEqual(host.childPaths(cp(`${site}/b`)), []);
+    });
 });

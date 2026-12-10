@@ -6,6 +6,7 @@ import {Button, Icon} from '@neos-project/react-ui-components';
 import {actions, selectors} from '@neos-project/neos-ui-redux-store';
 import {TextField} from '@neos-project/neos-ui-editors';
 
+import {activeContentLanguage} from "../Service/contentDimensions";
 import "./index.css";
 
 export interface FocusKeywordEditorState {
@@ -69,7 +70,7 @@ export default class FocusKeywordEditor extends Component<any, FocusKeywordEdito
 
     private getLanguage(): string {
         const {activeContentDimensions, frontendConfiguration} = this.props;
-        return activeContentDimensions.language ? activeContentDimensions.language[0] : frontendConfiguration.defaultLanguage;
+        return activeContentLanguage(activeContentDimensions, frontendConfiguration);
     }
 
     private async fetchSuggestions(retries = 3): Promise<void> {

@@ -160,6 +160,7 @@ class ContentDimensionValidationTest extends FunctionalTestCase
         $tree = $this->objectManager->get(NodeTreeExtractor::class)->extract($this->pageId, $this->currentUserWorkspace, ['language' => ['en_UK']]);
 
         $this->assertSame(self::BRITISH, $tree['dimensions']);
+        $this->assertSame('en_UK', $tree['contentLanguage']);
         $this->assertSame($this->pageId, $tree['rootNode']['id'], 'The English page shows through in en_UK');
     }
 
@@ -185,6 +186,7 @@ class ContentDimensionValidationTest extends FunctionalTestCase
         );
 
         $this->assertSame(['language' => ['de']], $result['dimensions']);
+        $this->assertSame('de', $result['contentLanguage']);
         $this->assertArrayNotHasKey('contentDimensions', $result);
     }
 

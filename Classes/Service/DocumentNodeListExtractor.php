@@ -107,6 +107,7 @@ class DocumentNodeListExtractor
     ): array {
         $this->assertValidSorting($sortBy, $sortDirection);
         $dimensions = $this->contentDimensionResolver->resolve($dimensions);
+        $contentLanguage = $this->contentDimensionResolver->languageOf($dimensions);
         $context = $this->createContentContext($workspace, $dimensions);
         $availableSiteNodes = $this->findAvailableSiteNodes($context);
         $siteNode = $this->resolveSiteNode($context, $siteNodeName, $requestHost, $availableSiteNodes);
@@ -125,6 +126,7 @@ class DocumentNodeListExtractor
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
             'workspace' => $workspace,
             'dimensions' => $dimensions,
+            ...($contentLanguage !== null ? ['contentLanguage' => $contentLanguage] : []),
             'site' => [
                 'name' => $siteNode->getName(),
                 'nodeType' => $siteNode->getNodeType()->getName(),

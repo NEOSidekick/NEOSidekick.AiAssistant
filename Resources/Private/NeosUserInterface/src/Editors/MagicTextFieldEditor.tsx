@@ -5,6 +5,7 @@ import {neos} from '@neos-project/neos-ui-decorators';
 import {Button, Icon, TextInput} from '@neos-project/react-ui-components';
 import {actions, selectors} from '@neos-project/neos-ui-redux-store';
 
+import {activeContentLanguage} from "../Service/contentDimensions";
 import "./index.css";
 
 const defaultOptions = {
@@ -94,7 +95,7 @@ export default class MagicTextFieldEditor extends PureComponent<any, any> {
             // Map to external format
             // @ts-ignore
             userInput = Object.keys(userInput).map((identifier: string) => ({'identifier': identifier, 'value': userInput[identifier]}));
-            const lang = activeContentDimensions.language ? activeContentDimensions.language[0] : frontendConfiguration.defaultLanguage;
+            const lang = activeContentLanguage(activeContentDimensions, frontendConfiguration);
             const generatedValue = await externalService.generate(module, lang, userInput);
             commit(generatedValue);
         } catch (e) {

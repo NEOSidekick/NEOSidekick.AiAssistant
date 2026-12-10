@@ -8,6 +8,7 @@ import {SidekickFrontendConfiguration} from "../../interfaces";
 import {ContentTreeService} from "../../Service/ContentTreeService";
 import {takeEmbedTokenForFrameLoad} from "../../Service/embedToken";
 import {createFrameLoadWatch, FrameLoadPhase} from "../../Service/frameLoadWatch";
+import {activeContentLanguage} from "../../Service/contentDimensions";
 import FramePlaceholder from "./FramePlaceholder";
 
 // Slightly longer than the placeholder's CSS fade, so it is unmounted only once invisible.
@@ -143,7 +144,8 @@ export default class SidekickIFrame extends PureComponent<SidekickIFrameProps, S
     getUri(embedToken: string | null) {
         const {configuration, contentTreeService, activeContentDimensions, interfaceLanguage} = this.props;
         const iframeSrc = new URL(`${configuration.apiDomain}/agentic-chat/`);
-        iframeSrc.searchParams.append('contentLanguage', activeContentDimensions.language ? activeContentDimensions.language[0] : configuration['defaultLanguage']);
+        iframeSrc.searchParams.append('contentLanguage', activeContentLanguage(activeContentDimensions, configuration));
+        iframeSrc.searchParams.append('languageDimensionName', configuration.languageDimensionName || 'language');
         iframeSrc.searchParams.append('interfaceLanguage', interfaceLanguage);
         iframeSrc.searchParams.append('userId', configuration.userId);
         iframeSrc.searchParams.append('sessionsIsSameSite', configuration.sessionsIsSameSite ? 'true' : 'false');

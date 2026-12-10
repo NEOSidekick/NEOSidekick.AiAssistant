@@ -279,7 +279,8 @@ class NodePatchService
                 new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId()),
                 false,
                 $results,
-                array_keys($this->changedDocumentNodeIds)
+                array_keys($this->changedDocumentNodeIds),
+                true
             );
         } catch (\Exception $e) {
             return PatchResult::failure(
@@ -287,7 +288,8 @@ class NodePatchService
                 new PatchError($e->getMessage(), $currentIndex, 'unknown'),
                 false,
                 $results,
-                array_keys($this->changedDocumentNodeIds)
+                array_keys($this->changedDocumentNodeIds),
+                true
             );
         } finally {
             $this->refNodeAggregateIds = [];
@@ -507,6 +509,8 @@ class NodePatchService
             // dialog handler, and without dialog data its templates would overwrite the properties given
             // here and add child nodes nobody asked for.
             $contentRepository->handle($createCommand);
+            // Remembered before the further commands of the patch: one of them may fail after the node exists
+            $this->rememberChangedDocumentOf($newNodeAggregateId, $subgraph);
 
             if ($patch->getRef() !== null) {
                 $this->refNodeAggregateIds[$patch->getRef()] = $newNodeAggregateId;
@@ -523,6 +527,7 @@ class NodePatchService
             // the find fail on a node that was in fact created — mid-batch, with no rollback.
             $newNode = $subgraph->findNodeById($newNodeAggregateId);
             if ($newNode === null) {
+                $this->rememberChangedDocumentOf($parentNode->aggregateId, $subgraph);
                 throw new PatchFailedException(
                     sprintf('Node "%s" was created but cannot be found in the subgraph', $newNodeAggregateId->value),
                     $index,
@@ -530,8 +535,6 @@ class NodePatchService
                     $patch->getPositionRelativeToNodeId()
                 );
             }
-
-            $this->rememberChangedDocumentOf($newNode->aggregateId, $subgraph);
 
             // Collect information about all created nodes (main node + auto-created children)
             $createdNodes = $this->collectCreatedNodes($newNode, 0);
@@ -731,6 +734,7 @@ class NodePatchService
             $references = $this->referencesProcessor->processAndValidateReferences($transientNode, $processingErrors);
             $this->throwOnProcessingErrors($processingErrors, $index, 'updateNode', $patch->getNodeId());
 
+            $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
             if (!empty($propertyValues)) {
                 $contentRepository->handle(SetNodeProperties::create(
                     $node->workspaceName,
@@ -763,7 +767,6 @@ class NodePatchService
                     NodeVariantSelectionStrategy::STRATEGY_ALL_SPECIALIZATIONS
                 ));
             }
-            $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
 
             return $node->aggregateId->value;
         } catch (PatchFailedException $e) {
@@ -866,6 +869,10 @@ class NodePatchService
     {
         $plan = $this->planCreateVariant($patch, $index, $contentRepository, $subgraph);
         $targetOrigin = OriginDimensionSpacePoint::fromDimensionSpacePoint($subgraph->getDimensionSpacePoint());
+        $this->changedDocumentNodeIds[$patch->getNodeId()] = true;
+        foreach ($plan['createdParentVariants'] as $createdParentVariant) {
+            $this->changedDocumentNodeIds[$createdParentVariant] = true;
+        }
 
         try {
             foreach ($plan['nodesToVary'] as $nodeToVary) {
@@ -884,10 +891,6 @@ class NodePatchService
                 $patch->getNodeId(),
                 $e
             );
-        }
-        $this->rememberChangedDocumentOf(NodeAggregateId::fromString($patch->getNodeId()), $subgraph);
-        foreach ($plan['createdParentVariants'] as $createdParentVariant) {
-            $this->changedDocumentNodeIds[$createdParentVariant] = true;
         }
 
         return [

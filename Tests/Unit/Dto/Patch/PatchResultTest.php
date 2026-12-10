@@ -24,7 +24,7 @@ class PatchResultTest extends TestCase
         ];
         $error = new PatchError('boom', 2, 'updateNode', 'page-2');
 
-        $result = PatchResult::failure(false, $error, false, $appliedResults, ['page-1', 'page-1', 'page-3']);
+        $result = PatchResult::failure(false, $error, false, $appliedResults, ['page-1', 'page-1', 'page-3'], true);
 
         self::assertSame(2, $result->getAppliedPatchCount());
         self::assertSame($appliedResults, $result->getResults());
@@ -38,6 +38,7 @@ class PatchResultTest extends TestCase
                 'appliedPatchCount' => 2,
                 'results' => $appliedResults,
                 'documentNodeIds' => ['page-1', 'page-3'],
+                'executionStarted' => true,
             ],
             $result->jsonSerialize()
         );
@@ -54,6 +55,7 @@ class PatchResultTest extends TestCase
         self::assertSame([], $json['results']);
         self::assertSame([], $json['documentNodeIds']);
         self::assertFalse($json['rollbackPerformed']);
+        self::assertFalse($json['executionStarted']);
     }
 
     #[Test]

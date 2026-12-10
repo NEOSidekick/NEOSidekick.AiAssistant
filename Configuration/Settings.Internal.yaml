@@ -49,6 +49,8 @@ Neos:
           pluginVersion: '${NEOSidekickInternal.pluginVersion()}'
           siteName: '${NEOSidekickInternal.siteName()}'
           domain: '${NEOSidekickInternal.domain()}'
+          addressSite: '${NEOSidekickInternal.addressSite()}'
+          installKeyId: '${NEOSidekickInternal.installKeyId()}'
           referrer: '${NEOSidekickInternal.referrer()}'
           defaultLanguage: '${NEOSidekickInternal.defaultLanguage()}'
           chatSidebarEnabled: '${NEOSidekickInternal.chatSidebarEnabled()}'

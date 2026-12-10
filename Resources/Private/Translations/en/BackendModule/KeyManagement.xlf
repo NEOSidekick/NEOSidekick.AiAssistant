@@ -60,7 +60,7 @@
                 <source>Replace this installation's key? Only on the original: editors and tools here keep working, copies still using the old key stop working. On a second installation the original loses its key and its editors their conversation history.</source>
             </trans-unit>
             <trans-unit id="reenrol.confirmCopy" xml:space="preserve">
-                <source>Give this copy its own key? Only on a second installation with a copy of the original's database, not for a new address or website of this installation and not after a server move or a restore. The original keeps working; tools and editors here must be connected again, and the conversation history starts anew here.</source>
+                <source>Give this copy its own key? Only on a second installation with a copy of the original's database, not for a new address or website of this installation and not after a server move or a restore. The original keeps working; tools and editors here must be connected again, and the conversation history starts anew here. Website settings and assistant notes are carried over when a site is first used here.</source>
             </trans-unit>
             <trans-unit id="question.intro" xml:space="preserve">
                 <source>This installation answers on {0}. NEOSidekick registered it as {1}. Choose below what applies: a new address of this installation, a copy or a move.</source>
@@ -99,7 +99,7 @@
                 <source>Disconnect the old address and register this one</source>
             </trans-unit>
             <trans-unit id="answer3.confirm" xml:space="preserve">
-                <source>Disconnect {0} from NEOSidekick and register this address instead? Editors on {0} lose the assistant.</source>
+                <source>Disconnect {0} from NEOSidekick and register this address instead? Editors on {0} lose the assistant. Website settings and assistant notes move along.</source>
             </trans-unit>
             <trans-unit id="technical.headline" xml:space="preserve">
                 <source>Technical details</source>

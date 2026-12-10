@@ -1168,6 +1168,13 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
 }
 ```
 
+A successful answer also carries:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `documentNodeIds` | array | Identifiers of the pages the batch changed |
+| `reviewPath` | string | Optional. Path and query of the workspace review page (`neosidekick/workspace-review`), filtered to the pages the batch changed, e.g. `/neos/management/workspaces/show?moduleArguments%5Bworkspace%5D%5B__identity%5D=user-admin&moduleArguments%5Bdocuments%5D%5B0%5D=%2Fsites%2Fsite%2Fpage%40user-admin%3Blanguage%3Dde`. It starts with `/` and includes the subdirectory of the installation, if there is one; the caller prepends the origin of the site. Each page is named by its context path after the batch, in the workspace and dimensions written in, so a moved page has its new address. Deleted pages are left out. The field is missing when no page is left (a batch that only deletes pages), when more than 20 pages are left, and in every failure answer |
+
 #### Extended createNode Response
 
 For `createNode` operations, the response includes a `createdNodes` array with details about all nodes that were created:

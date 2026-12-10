@@ -10,6 +10,7 @@ use Neos\Flow\Mvc\Controller\ActionController;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchError;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
+use NEOSidekick\AiAssistant\Service\WorkspaceReviewPathBuilder;
 use Neos\Neos\Service\UserService;
 
 /**
@@ -29,6 +30,12 @@ class ApplyPatchesApiController extends ActionController
      * @var NodePatchService
      */
     protected $patchService;
+
+    /**
+     * @Flow\Inject
+     * @var WorkspaceReviewPathBuilder
+     */
+    protected $workspaceReviewPathBuilder;
 
     /**
      * @Flow\Inject
@@ -125,7 +132,37 @@ class ApplyPatchesApiController extends ActionController
             $this->response->setStatusCode(422);
         }
 
-        return json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+        $responseData = $result->jsonSerialize();
+        $reviewPath = $this->buildReviewPath($result, $workspace);
+        if ($reviewPath !== null) {
+            $responseData['reviewPath'] = $reviewPath;
+        }
+
+        return json_encode($responseData, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
+    }
+
+    /**
+     * Path and query of the review page for the pages a successful batch changed, or null when the
+     * batch failed, left no page to review or changed too many for a link.
+     *
+     * Never throws: the batch is committed at this point, and an exception would answer a write
+     * that went through with a 500.
+     */
+    protected function buildReviewPath(PatchResult $result, string $workspace): ?string
+    {
+        if (!$result->isSuccess()) {
+            return null;
+        }
+
+        try {
+            return $this->workspaceReviewPathBuilder->build(
+                $workspace,
+                $result->getReviewDocumentContextPaths(),
+                $this->uriBuilder
+            );
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**

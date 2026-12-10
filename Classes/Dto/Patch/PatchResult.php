@@ -44,24 +44,36 @@ final class PatchResult implements JsonSerializable
     private array $documentNodeIds;
 
     /**
+     * Context paths of the changed documents that still exist after the batch, in the workspace
+     * and dimensions written in. Empty when none is left or when there are too many for a link.
+     * For the controller to build `reviewPath` from; not part of the serialized answer.
+     *
+     * @var array<int, string>
+     */
+    private array $reviewDocumentContextPaths;
+
+    /**
      * @param bool $success
      * @param array<int, array<string, mixed>> $results
      * @param PatchError|null $error
      * @param bool $rollbackPerformed
      * @param array<int, string> $documentNodeIds
+     * @param array<int, string> $reviewDocumentContextPaths
      */
     private function __construct(
         bool $success,
         array $results,
         ?PatchError $error,
         bool $rollbackPerformed,
-        array $documentNodeIds = []
+        array $documentNodeIds = [],
+        array $reviewDocumentContextPaths = []
     ) {
         $this->success = $success;
         $this->results = $results;
         $this->error = $error;
         $this->rollbackPerformed = $rollbackPerformed;
         $this->documentNodeIds = $documentNodeIds;
+        $this->reviewDocumentContextPaths = $reviewDocumentContextPaths;
     }
 
     /**
@@ -69,11 +81,19 @@ final class PatchResult implements JsonSerializable
      *
      * @param array<int, array<string, mixed>> $results
      * @param array<int, string> $documentNodeIds Identifiers of the documents the batch changed
+     * @param array<int, string> $reviewDocumentContextPaths Context paths of the changed documents to review
      * @return self
      */
-    public static function success(array $results, array $documentNodeIds = []): self
+    public static function success(array $results, array $documentNodeIds = [], array $reviewDocumentContextPaths = []): self
     {
-        return new self(true, $results, null, false, array_values(array_unique($documentNodeIds)));
+        return new self(
+            true,
+            $results,
+            null,
+            false,
+            array_values(array_unique($documentNodeIds)),
+            array_values($reviewDocumentContextPaths)
+        );
     }
 
     /**
@@ -117,6 +137,14 @@ final class PatchResult implements JsonSerializable
     public function getDocumentNodeIds(): array
     {
         return $this->documentNodeIds;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getReviewDocumentContextPaths(): array
+    {
+        return $this->reviewDocumentContextPaths;
     }
 
     /**

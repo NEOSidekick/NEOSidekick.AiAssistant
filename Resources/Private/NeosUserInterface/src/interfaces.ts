@@ -23,6 +23,11 @@ export interface SidekickFrontendConfiguration {
     installKeyId?: string;
     referrer: string;
     defaultLanguage: string;
+    /**
+     * Name of the content dimension that holds the language. Optional: readers fall back to
+     * `language` when it is missing.
+     */
+    languageDimensionName?: string;
     chatSidebarEnabled: boolean;
     modifyTextModalPreferCustomPrompt: boolean;
     userInterfaceLanguage: string;

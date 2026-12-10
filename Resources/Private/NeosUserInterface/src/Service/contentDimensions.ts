@@ -1,6 +1,18 @@
 type Translate = (label: string) => string;
 
 /**
+ * The active content language: the first value of the configured language dimension
+ * (`language` when the configuration does not name one), else the plugin's default language.
+ */
+export function activeContentLanguage(
+    activeContentDimensions: Record<string, string[] | undefined>,
+    configuration: {languageDimensionName?: string; defaultLanguage: string}
+): string {
+    const languageValues = activeContentDimensions[configuration.languageDimensionName || 'language'];
+    return languageValues ? languageValues[0] : configuration.defaultLanguage;
+}
+
+/**
  * The content dimension configuration as the Neos UI holds it (`cr.contentDimensions.byName`),
  * with dimension and preset labels translated: they may be XLIFF ids, and the assistant should
  * get the labels the editor sees in the dimension switcher.

@@ -34,6 +34,7 @@ document.addEventListener('DOMContentLoaded', async() => {
                 }
             }
         },
+        languageDimensionName?: string,
         syncLanguagePresets?: string[]
     } = window['_NEOSIDEKICK_AIASSISTANT_frontendConfiguration'];
     const moduleConfiguration = window['_NEOSIDEKICK_AIASSISTANT_moduleConfiguration'] as ModuleConfiguration;
@@ -78,7 +79,7 @@ document.addEventListener('DOMContentLoaded', async() => {
             endpoints={endpoints}
             moduleConfiguration={moduleConfiguration}
             workspaces={workspaces}
-            languageDimensionConfiguration={frontendConfiguration.contentDimensions.language ?? null}
+            languageDimensionConfiguration={frontendConfiguration.contentDimensions[frontendConfiguration.languageDimensionName || 'language'] ?? null}
             syncLanguagePresets={frontendConfiguration.syncLanguagePresets ?? []}
             domain={frontendConfiguration.domain}
         />

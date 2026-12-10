@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {translateContentDimensionLabels} from './contentDimensions';
+import {activeContentLanguage, translateContentDimensionLabels} from './contentDimensions';
 
 describe('translateContentDimensionLabels', () => {
     const translations: Record<string, string> = {
@@ -46,5 +46,19 @@ describe('translateContentDimensionLabels', () => {
     it('reports no configuration for installations without content dimensions', () => {
         expect(translateContentDimensionLabels(undefined, translate)).toBeNull();
         expect(translateContentDimensionLabels([], translate)).toBeNull();
+    });
+});
+
+describe('activeContentLanguage', () => {
+    it('reads the language from the configured language dimension', () => {
+        expect(activeContentLanguage({lang: ['de_CH', 'de'], language: ['fr']}, {languageDimensionName: 'lang', defaultLanguage: 'en'})).toBe('de_CH');
+    });
+
+    it('reads the language dimension when no name is configured', () => {
+        expect(activeContentLanguage({language: ['fr']}, {defaultLanguage: 'en'})).toBe('fr');
+    });
+
+    it('falls back to the default language without a language dimension', () => {
+        expect(activeContentLanguage({country: ['at']}, {languageDimensionName: 'lang', defaultLanguage: 'en'})).toBe('en');
     });
 });

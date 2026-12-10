@@ -34,6 +34,12 @@ class ContentDimensionResolver
     protected $contentDimensionPresetSource;
 
     /**
+     * @Flow\InjectConfiguration(path="languageDimensionName")
+     * @var string|null
+     */
+    protected $languageDimensionName;
+
+    /**
      * @param mixed $requested The caller's dimensions, e.g. `{"language": ["en_UK"]}`; null and `[]` name none
      * @param string $fieldName How the error messages name the argument
      * @return array<string, array<int, string>> The fallback chain of every configured dimension
@@ -90,6 +96,19 @@ class ContentDimensionResolver
         }
 
         return $dimensions;
+    }
+
+    /**
+     * The language of resolved dimensions: the first value of the configured language dimension,
+     * or null when the site has no such dimension.
+     *
+     * @param array<string, array<int, string>> $resolved Dimensions as returned by resolve()
+     */
+    public function languageOf(array $resolved): ?string
+    {
+        $language = $resolved[$this->languageDimensionName ?? 'language'][0] ?? null;
+
+        return is_string($language) && $language !== '' ? $language : null;
     }
 
     /**

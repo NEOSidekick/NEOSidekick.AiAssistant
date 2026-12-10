@@ -6,10 +6,6 @@
                 <source>Generate with Sidekick</source>
                 <target xml:lang="de" state="translated">Mit Sidekick generieren</target>
             </trans-unit>
-            <trans-unit id="title" xml:space="preserve">
-                <source>Edit with AI</source>
-                <target xml:lang="de" state="translated">Mit AI bearbeiten</target>
-            </trans-unit>
             <trans-unit id="generate" xml:space="preserve">
                 <source>Generate</source>
                 <target xml:lang="de" state="translated">Generieren</target>

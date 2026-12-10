@@ -14,7 +14,6 @@ export interface SidekickFrontendConfiguration {
     referrer: string;
     defaultLanguage: string;
     chatSidebarEnabled: boolean;
-    modifyTextModalPreferCustomPrompt: boolean;
     userInterfaceLanguage: string;
     /** The content dimensions in the shape of document-nodes' `contentDimensions`; an empty array without dimensions. */
     assistantContentDimensions: unknown;
@@ -33,7 +32,6 @@ export interface ServerStreamMessage {
             | "get-content-tree"
             | "neosidekick-silent-authorize";
         data: {
-            modalTarget?: boolean;
             nodePath?: string;
             propertyName?: string;
             value?: string;

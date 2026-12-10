@@ -10,7 +10,6 @@ import {createContentCanvasService} from "./Service/ContentCanvasService";
 import {createIFrameApiService} from "./Service/IFrameApiService";
 import {ContentTreeService} from "./Service/ContentTreeService";
 import {createContentTreeRequestHandler} from "./Service/contentTreeRequest";
-import {reducer} from './actions';
 
 import initializeEditor from './manifest.editors';
 import initializeChatSidebar from './manifest.chatSidebar';
@@ -65,8 +64,6 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
     // The assistant frame needs an embed token before it can load, and the Neos UI takes a
     // while from here until it renders the frame: ask for the token now, not on mount.
     prefetchEmbedToken();
-
-    globalRegistry.get('reducers').set('NEOSidekick.AiAssistant', { reducer });
 
     // initialize services
     globalRegistry.set('NEOSidekick.AiAssistant', new SynchronousRegistry(""));

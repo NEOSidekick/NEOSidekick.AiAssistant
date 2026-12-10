@@ -27,7 +27,6 @@ Neos:
           NEOSidekick.AiAssistant:
             - 'BackendModule/*'
             - 'Editors/*'
-            - 'AiModal'
             - 'Error'
             - 'Main'
             - 'Module'
@@ -55,7 +54,6 @@ Neos:
           referrer: '${NEOSidekickInternal.referrer()}'
           defaultLanguage: '${NEOSidekickInternal.defaultLanguage()}'
           chatSidebarEnabled: '${NEOSidekickInternal.chatSidebarEnabled()}'
-          modifyTextModalPreferCustomPrompt: '${NEOSidekickInternal.modifyTextModalPreferCustomPrompt()}'
           userInterfaceLanguage: '${q(user).property(''preferences.interfaceLanguage'') || Configuration.setting(''Neos.Neos.userInterface.defaultLanguage'')}'
           # Neos 9: the core helper requires a ContentRepositoryId not available in this Eel
           # context; our internal helper resolves the default CR and delegates to it.

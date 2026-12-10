@@ -212,7 +212,11 @@ Advanced users can also build their own based on the [NEOSidekick YAML API](http
 
 #### Deprecated: `writingStyle` in a node type's `options.sidekick.arguments`
 
-The argument `writingStyle` (for example `writingStyle: 'tech_advocate'`) still works, but it is deprecated and will be removed in a future release. Describe the tone in the prompt instead, for example in `customPrompt`. The "Change tone" option in the modify modal and the writing style setting per website have already been removed.
+The argument `writingStyle` (for example `writingStyle: 'tech_advocate'`) still works, but it is deprecated and will be removed in a future release. Describe the tone in the prompt instead, for example in `customPrompt`. The writing style setting per website has already been removed.
+
+#### Removed: the "AI" button and the "Edit with AI" modal
+
+4.x no longer has the "AI" button in the node toolbar and in the rich text toolbar, nor the "Edit with AI" modal it opened. Editors ask the assistant in the sidebar instead. You can remove the editor option `sidekickModifyButton` from your node types and the setting `NEOSidekick.AiAssistant.modifyTextModal` from your configuration; the settings schema no longer knows it.
 
 ### ImageAltTextEditor and ImageTitleEditor
 

@@ -282,6 +282,29 @@ class ContentDimensionResolverTest extends TestCase
         ], $this->createResolver()->describeConfiguration());
     }
 
+    #[Test]
+    public function theLanguageIsTheValueOfTheConfiguredLanguageDimension(): void
+    {
+        $resolver = $this->createResolver([
+            'lang' => [
+                'label' => 'Language',
+                'values' => ['de' => ['label' => 'Deutsch', 'specializations' => ['de_CH' => ['label' => 'Schweizerdeutsch']]]],
+            ],
+        ]);
+        (new ReflectionProperty($resolver, 'languageDimensionName'))->setValue($resolver, 'lang');
+
+        self::assertSame('de_CH', $resolver->languageOf($resolver->resolve(['lang' => 'de_CH'])));
+    }
+
+    #[Test]
+    public function dimensionsWithoutTheConfiguredLanguageDimensionHaveNoLanguage(): void
+    {
+        $resolver = $this->createResolver();
+        (new ReflectionProperty($resolver, 'languageDimensionName'))->setValue($resolver, 'lang');
+
+        self::assertNull($resolver->languageOf($resolver->resolve(['language' => 'en', 'country' => 'at'])));
+    }
+
     /**
      * @param array<string, mixed> $configuration
      */

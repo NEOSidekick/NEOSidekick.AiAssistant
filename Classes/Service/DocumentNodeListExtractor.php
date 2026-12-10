@@ -118,6 +118,7 @@ class DocumentNodeListExtractor
         $this->assertValidSorting($sortBy, $sortDirection);
         $site = $this->siteService->findSiteOfRequest($siteNodeName, $requestHost);
         $dimensionSpacePoint = $this->contentDimensionResolver->resolve($dimensions, 'dimensions', $site);
+        $contentLanguage = $this->contentDimensionResolver->languageOf($dimensionSpacePoint);
         $contentRepository = $this->contentRepositoryProvider->getContentRepository();
         $workspaceObject = $contentRepository->findWorkspaceByName(WorkspaceName::fromString($workspace));
         if ($workspaceObject === null) {
@@ -175,6 +176,7 @@ class DocumentNodeListExtractor
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
             'workspace' => $workspace,
             'dimensions' => $this->contentDimensionResolver->describeDimensionSpacePoint($dimensionSpacePoint),
+            ...($contentLanguage !== null ? ['contentLanguage' => $contentLanguage] : []),
             'site' => [
                 'name' => $siteNode->name?->value,
                 'nodeType' => $siteNode->nodeTypeName->value,

@@ -39,6 +39,9 @@ class ContentDimensionResolver
     #[Flow\Inject]
     protected ContentRepositoryProvider $contentRepositoryProvider;
 
+    #[Flow\InjectConfiguration(path: 'languageDimensionName')]
+    protected ?string $languageDimensionName = null;
+
     /**
      * @param mixed $requested The caller's dimensions, e.g. `{"language": ["en_UK"]}` or `{"language": "en_UK"}`; null and `[]` name none
      * @param string $fieldName How the error messages name the argument
@@ -111,6 +114,17 @@ class ContentDimensionResolver
         }
 
         return $description;
+    }
+
+    /**
+     * The language of a dimension space point: its value in the configured language dimension,
+     * or null when the site has no such dimension.
+     */
+    public function languageOf(DimensionSpacePoint $dimensionSpacePoint): ?string
+    {
+        $language = $dimensionSpacePoint->getCoordinate(new ContentDimensionId($this->languageDimensionName ?: 'language'));
+
+        return $language !== null && $language !== '' ? $language : null;
     }
 
     /**

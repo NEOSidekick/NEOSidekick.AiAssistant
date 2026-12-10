@@ -308,6 +308,7 @@ curl -G "https://example.com/neosidekick/api/node-tree" \
 | Field | Type | Description |
 |-------|------|-------------|
 | `generatedAt` | string | ISO 8601 timestamp |
+| `contentLanguage` | string | Value of the language dimension (setting `languageDimensionName`) in the dimensions used. Left out when the site has no such dimension |
 | `rootNode` | object | The root node and its descendants |
 | `rootNode.id` | string | Node UUID |
 | `rootNode.nodeType` | string | Full NodeType name |
@@ -458,6 +459,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 | `generatedAt` | string | ISO 8601 timestamp |
 | `workspace` | string | Queried workspace name |
 | `dimensions` | object | Dimension values used |
+| `contentLanguage` | string | Value of the language dimension (setting `languageDimensionName`) in the dimensions used. Left out when the site has no such dimension |
 | `site` | object | Site information |
 | `availableSites` | array | Every site of the installation as `{nodeName, name}`, in tree order |
 | `contentDimensions` | object | Only with `includeContentDimensions=1`: the configured dimensions, see below. Empty on a site without content dimensions |

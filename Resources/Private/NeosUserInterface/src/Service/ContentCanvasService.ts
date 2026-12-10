@@ -807,7 +807,7 @@ export class ContentCanvasService {
         // editors are not globally registered, so we need a hacky dom query
         const guestFrame = document.getElementsByName('neos-content-main')[0] as HTMLIFrameElement;
         const guestFrameDocument = guestFrame?.contentDocument;
-        return guestFrameDocument?.querySelector(`[data-__neos-editable-node-contextpath="${nodePath}"][data-__neos-property="${propertyName}"]`) || undefined;
+        return guestFrameDocument?.querySelector(`[data-__neos-editable-node-contextpath="${CSS.escape(nodePath)}"][data-__neos-property="${CSS.escape(propertyName)}"]`) || undefined;
     }
 
     private setPropertyValue = (nodePath: string, propertyName: string, propertyValue: string, isFinished: boolean): void => {

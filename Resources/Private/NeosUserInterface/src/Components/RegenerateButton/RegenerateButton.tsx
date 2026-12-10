@@ -3,52 +3,44 @@ import {connect} from 'react-redux'
 import PropTypes from 'prop-types';
 import {Button, Icon} from '@neos-project/react-ui-components';
 import {neos} from '@neos-project/neos-ui-decorators';
-import {actions} from '@neos-project/neos-ui-redux-store';
+import {actions, selectors} from '@neos-project/neos-ui-redux-store';
 import {ContentService} from "../../Service/ContentService";
-import {I18nRegistry} from "@neos-project/neos-ts-interfaces";
+import {I18nRegistry, NodeTypesRegistry} from "@neos-project/neos-ts-interfaces";
 
 interface RegenerateButtonProps {
     contentService: ContentService;
     i18nRegistry: I18nRegistry;
+    nodeTypesRegistry: NodeTypesRegistry;
+    focusedNodeTypeName: string | null;
+    currentlyEditedPropertyName: string;
     addFlashMessage: (code: string, message: string, severity: string) => void;
 }
 
 @neos(globalRegistry => ({
     contentService: globalRegistry.get('NEOSidekick.AiAssistant').get('contentService'),
     i18nRegistry: globalRegistry.get('i18n'),
+    nodeTypesRegistry: globalRegistry.get('@neos-project/neos-ui-contentrepository'),
 }))
-@connect(() => {}, {
+// The Neos 9 toolbar mounts this button once, before any node is focused, so whether it shows
+// has to follow the store.
+@connect((state: any) => ({
+    focusedNodeTypeName: selectors.CR.Nodes.focusedNodeTypeSelector(state),
+    currentlyEditedPropertyName: selectors.UI.ContentCanvas.currentlyEditedPropertyName(state),
+}), {
     addFlashMessage: actions.UI.FlashMessages.add
 })
 export default class RegenerateButton extends PureComponent<RegenerateButtonProps> {
     static propTypes = {
         contentService: PropTypes.object.isRequired,
         i18nRegistry: PropTypes.object.isRequired,
+        nodeTypesRegistry: PropTypes.object.isRequired,
+        focusedNodeTypeName: PropTypes.string,
+        currentlyEditedPropertyName: PropTypes.string,
         addFlashMessage: PropTypes.func.isRequired,
     };
 
     state = {
-        show: false,
         enabled: true
-    }
-
-    componentDidMount() {
-        this.evaluateFocusedNodeAndPropertyAndShowButton();
-    }
-
-    private evaluateFocusedNodeAndPropertyAndShowButton = (retries = 5) => {
-        const {nodeType, property} = this.props.contentService.getCurrentlyFocusedNodePathAndProperty()
-        if (!nodeType || !property) {
-            if (retries === 0) {
-                return;
-            }
-
-            setTimeout(() => this.evaluateFocusedNodeAndPropertyAndShowButton(retries - 1), 100);
-            return;
-        }
-
-        const propertyConfiguration = nodeType.properties[property];
-        this.setState({show: propertyConfiguration?.ui?.inlineEditable === true && propertyConfiguration?.options?.sidekick?.module !== undefined})
     }
 
     onClick = async () => {
@@ -74,12 +66,21 @@ export default class RegenerateButton extends PureComponent<RegenerateButtonProp
 
     render() {
         const {
-            i18nRegistry
+            i18nRegistry,
+            nodeTypesRegistry,
+            focusedNodeTypeName,
+            currentlyEditedPropertyName
         } = this.props;
 
-        return (this.state.show ? <Button disabled={!this.state.enabled} style="transparent" hoverStyle="brand" onClick={this.onClick} isActive={Boolean(this.props.isActive)} title={i18nRegistry.translate('NEOSidekick.AiAssistant:Main:generate')}>
+        const nodeType = focusedNodeTypeName ? nodeTypesRegistry.get(focusedNodeTypeName) : null;
+        const propertyConfiguration = nodeType?.properties?.[currentlyEditedPropertyName];
+        if (propertyConfiguration?.ui?.inlineEditable !== true || propertyConfiguration?.options?.sidekick?.module === undefined) {
+            return null;
+        }
+
+        return (<Button disabled={!this.state.enabled} style="transparent" hoverStyle="brand" onClick={this.onClick} isActive={Boolean(this.props.isActive)} title={i18nRegistry.translate('NEOSidekick.AiAssistant:Main:generate')}>
             <Icon icon="magic" fixedWidth padded="right" />
             {i18nRegistry.translate('NEOSidekick.AiAssistant:Main:generate')}
-        </Button> : '');
+        </Button>);
     }
 }

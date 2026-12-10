@@ -9,6 +9,7 @@ use Flowpack\NodeTemplates\Domain\NodeCreation\PropertiesProcessor;
 use Flowpack\NodeTemplates\Domain\NodeCreation\ReferencesProcessor;
 use Flowpack\NodeTemplates\Domain\NodeCreation\TransientNode;
 use Neos\ContentRepository\Core\ContentRepository;
+use Neos\ContentRepository\Core\DimensionSpace\DimensionSpacePoint;
 use Neos\ContentRepository\Core\DimensionSpace\OriginDimensionSpacePoint;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Command\CreateNodeAggregateWithNode;
 use Neos\ContentRepository\Core\Feature\NodeCreation\Dto\NodeAggregateIdsByNodePaths;
@@ -71,6 +72,12 @@ use NEOSidekick\AiAssistant\Exception\PatchFailedException;
  */
 class NodePatchService
 {
+    /**
+     * More changed pages than this get no review link: the link would exceed what web servers
+     * accept as a request line.
+     */
+    public const MAX_REVIEW_DOCUMENTS = 20;
+
     #[\Neos\Flow\Annotations\Inject]
     protected \NEOSidekick\AiAssistant\Service\ContentRepositoryProvider $contentRepositoryProvider;
     /**
@@ -269,7 +276,12 @@ class NodePatchService
                 $results[] = $this->executePatch($patch, $index, $contentRepository, $subgraph);
             }
 
-            return PatchResult::success($dryRun, $results, array_keys($this->changedDocumentNodeIds));
+            return PatchResult::success(
+                $dryRun,
+                $results,
+                array_keys($this->changedDocumentNodeIds),
+                $this->resolveReviewDocuments($contentRepository, $workspace, $dimensionSpacePoint)
+            );
         } catch (PatchFailedException $e) {
             // NOTE (Neos 9 migration decision): patches applied before the failing one are NOT
             // rolled back anymore (event-sourced CR commands cannot be wrapped in a DB
@@ -294,6 +306,37 @@ class NodePatchService
         } finally {
             $this->refNodeAggregateIds = [];
             $this->changedDocumentNodeIds = [];
+        }
+    }
+
+    /**
+     * The node addresses of the changed pages that still exist, for the review link, in the
+     * workspace and dimension space point written in. A deleted page and the pages below it are
+     * left out.
+     *
+     * Never throws: the batch is written at this point and must not be reported as failed.
+     *
+     * @return array<int, string> Empty when no page is left or more than MAX_REVIEW_DOCUMENTS are
+     */
+    private function resolveReviewDocuments(ContentRepository $contentRepository, string $workspace, DimensionSpacePoint $dimensionSpacePoint): array
+    {
+        try {
+            $subgraph = $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $dimensionSpacePoint);
+            $reviewDocuments = [];
+            foreach (array_keys($this->changedDocumentNodeIds) as $documentNodeId) {
+                $documentNode = $subgraph->findNodeById(NodeAggregateId::fromString((string)$documentNodeId));
+                if ($documentNode === null) {
+                    continue;
+                }
+                if (count($reviewDocuments) === self::MAX_REVIEW_DOCUMENTS) {
+                    return [];
+                }
+                $reviewDocuments[] = NodeAddress::fromNode($documentNode)->toJson();
+            }
+
+            return $reviewDocuments;
+        } catch (\Throwable $e) {
+            return [];
         }
     }
 

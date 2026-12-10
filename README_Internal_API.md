@@ -1184,6 +1184,8 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
 
 `documentNodeIds` names the documents (pages) the batch changed: for each changed node the node itself if it is a document, else its closest document ancestor. A moved node names the document it left and the one it moved to; a deleted or moved document also names every document below it; `createVariant` names the parent variants it had to create.
 
+A successful answer may also carry `reviewPath` (string): path and query of the review page of NEOSidekick.WorkspaceReview, filtered to the pages the batch changed, e.g. `/neos/management/workspace-review?moduleArguments%5B%40action%5D=show&moduleArguments%5Bworkspace%5D=user-admin&moduleArguments%5Bdocuments%5D%5B0%5D=%7B%22contentRepositoryId%22%3A%22default%22%2C...%7D`. It starts with `/` and includes the subdirectory of the installation, if there is one; the caller prepends the origin of the site. Each page is named by its serialized node address in the workspace and dimensions written in. Deleted pages are left out. The field is missing when no page is left (a batch that only deletes pages), when more than 20 pages are left, for a dry run and in every failure answer.
+
 #### Extended createNode Response
 
 For `createNode` operations, the response includes a `createdNodes` array with details about all nodes that were created:

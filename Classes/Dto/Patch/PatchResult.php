@@ -53,6 +53,15 @@ final class PatchResult implements JsonSerializable
     private bool $executionStarted;
 
     /**
+     * Serialized node addresses of the changed documents that still exist after the batch, in the
+     * workspace and dimensions written in. Empty when none is left or when there are too many for
+     * a link. For the controller to build `reviewPath` from; not part of the serialized answer.
+     *
+     * @var array<int, string>
+     */
+    private array $reviewDocuments;
+
+    /**
      * @param bool $success
      * @param bool $dryRun
      * @param array<int, array<string, mixed>> $results
@@ -60,6 +69,7 @@ final class PatchResult implements JsonSerializable
      * @param bool $rollbackPerformed
      * @param array<int, string> $documentNodeIds
      * @param bool $executionStarted
+     * @param array<int, string> $reviewDocuments
      */
     private function __construct(
         bool $success,
@@ -68,7 +78,8 @@ final class PatchResult implements JsonSerializable
         ?PatchError $error,
         bool $rollbackPerformed,
         array $documentNodeIds = [],
-        bool $executionStarted = false
+        bool $executionStarted = false,
+        array $reviewDocuments = []
     ) {
         $this->success = $success;
         $this->dryRun = $dryRun;
@@ -77,6 +88,7 @@ final class PatchResult implements JsonSerializable
         $this->rollbackPerformed = $rollbackPerformed;
         $this->documentNodeIds = $documentNodeIds;
         $this->executionStarted = $executionStarted;
+        $this->reviewDocuments = $reviewDocuments;
     }
 
     /**
@@ -85,11 +97,12 @@ final class PatchResult implements JsonSerializable
      * @param bool $dryRun
      * @param array<int, array<string, mixed>> $results
      * @param array<int, string> $documentNodeIds Identifiers of the documents the batch changed
+     * @param array<int, string> $reviewDocuments Serialized node addresses of the changed documents to review
      * @return self
      */
-    public static function success(bool $dryRun, array $results, array $documentNodeIds = []): self
+    public static function success(bool $dryRun, array $results, array $documentNodeIds = [], array $reviewDocuments = []): self
     {
-        return new self(true, $dryRun, $results, null, false, array_values(array_unique($documentNodeIds)));
+        return new self(true, $dryRun, $results, null, false, array_values(array_unique($documentNodeIds)), false, array_values($reviewDocuments));
     }
 
     /**
@@ -161,6 +174,14 @@ final class PatchResult implements JsonSerializable
     public function getDocumentNodeIds(): array
     {
         return $this->documentNodeIds;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getReviewDocuments(): array
+    {
+        return $this->reviewDocuments;
     }
 
     /**

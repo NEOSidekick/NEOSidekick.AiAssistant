@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {test} from 'vitest';
+import {describe, test} from 'vitest';
 import {transformSync} from 'esbuild';
+import {neosSites, siteWithDimensions} from '../../testing/neosSites.js';
 
 const serviceCode = transformSync(readFileSync(new URL('./ContentCanvasService.ts', import.meta.url), 'utf8'), {
     loader: 'ts', format: 'cjs', target: 'es2020'
@@ -131,18 +132,45 @@ test('all-dimension review keeps the page path without inserting the current lan
     assert.deepEqual(url.searchParams.getAll('moduleArguments[documents][]'), ['/sites/example/contact']);
 });
 
-test('opens a workspace-only context path on a site without content dimensions', async () => {
-    const documentPath = '/sites/example/contact@user-editor';
-    // Empty PHP dimension maps can reach the Neos UI as either [] or {}.
-    for (const emptyDimensions of [[], {}]) {
-        const fixture = setup({documentPath, contentDimensions: {byName: emptyDimensions, active: emptyDimensions}});
-        await fixture.clickDocuments([documentPath]);
+describe.each(neosSites)('page review on a site $name', neosSite => {
+    const {context, contentDimensions} = neosSite;
+    const documentPath = `/sites/example@${context}`;
+    const openPage = {...page, contextPath: `/sites/example/contact@${context}`};
+    const reviewedDocuments = fixture => {
         assert.deepEqual(fixture.events, []);
         assert.equal(fixture.destinations.length, 1);
         const url = new URL(fixture.destinations[0]);
         assert.equal(url.searchParams.get('moduleArguments[workspace][__identity]'), 'user-editor');
-        assert.deepEqual(url.searchParams.getAll('moduleArguments[documents][]'), ['/sites/example/contact']);
-    }
+        return url.searchParams.getAll('moduleArguments[documents][]');
+    };
+
+    test('opens the review of the open page from a chat link with its context path', async () => {
+        const fixture = setup({documentPath, contentDimensions});
+        await fixture.clickDocuments([openPage.contextPath]);
+        // Workspace Review reads a bare path as all variants, which is the only one without dimensions.
+        const expected = neosSite === siteWithDimensions ? openPage.contextPath : '/sites/example/contact';
+        assert.deepEqual(reviewedDocuments(fixture), [expected]);
+    });
+
+    test('opens the review of all variants of a plain page path', async () => {
+        const fixture = setup({documentPath, contentDimensions});
+        await fixture.clickDocuments(['/sites/example/contact']);
+        assert.deepEqual(reviewedDocuments(fixture), ['/sites/example/contact']);
+    });
+
+    test('opens the review of a cached page by its identifier', async () => {
+        const fixture = setup({documentPath, contentDimensions, cached: [openPage]});
+        await fixture.click();
+        assert.deepEqual(reviewedDocuments(fixture), [openPage.contextPath]);
+        assert.deepEqual(fixture.queries, []);
+    });
+
+    test('looks an uncached page up by its identifier in the current context', async () => {
+        const fixture = setup({documentPath, contentDimensions, response: [openPage]});
+        await fixture.click();
+        assert.deepEqual(reviewedDocuments(fixture), [openPage.contextPath]);
+        assert.deepEqual(fixture.queries, [{context: documentPath, selector: '#' + identifier}]);
+    });
 });
 
 test('rejects the whole selection when a workspace-only path could include other variants', async () => {

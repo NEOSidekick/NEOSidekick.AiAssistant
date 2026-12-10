@@ -175,11 +175,11 @@ export const flush = async () => {
  * takeLatest semantics), so a plugin that still dispatched it would be tested against what the
  * host really does. The page tree starts as Neos loads it: a MERGE of the page tree nodes.
  */
-export function createHostStore({repository, siteNodePath, documentNodePath, contentNodes = {}, nodeTreeConfiguration = {loadingDepth: 4, presets: {default: {baseNodeType: 'Neos.Neos:Document'}}}}) {
+export function createHostStore({repository, contentDimensions, siteNodePath, documentNodePath, contentNodes = {}, nodeTreeConfiguration = {loadingDepth: 4, presets: {default: {baseNodeType: 'Neos.Neos:Document'}}}}) {
     const configuration = {nodeTree: nodeTreeConfiguration};
     const dispatched = [];
     const state = {
-        cr: {nodes: nodes.reducer(undefined, {type: 'INIT'}), workspaces: {}},
+        cr: {nodes: nodes.reducer(undefined, {type: 'INIT'}), workspaces: {}, contentDimensions},
         ui: {pageTree: {toggled: [], loading: []}, contentCanvas: {src: null}},
     };
     const pageTreeActions = {

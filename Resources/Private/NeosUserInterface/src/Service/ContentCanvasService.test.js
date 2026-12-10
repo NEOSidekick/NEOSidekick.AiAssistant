@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {test} from 'vitest';
+import {describe, test} from 'vitest';
 import {transformSync} from 'esbuild';
+import {neosSites} from '../../testing/neosSites.js';
 
 // Neos provides these runtime imports through its host API. Compile the real
 // service with the plugin's build tool and supply host adapters at that boundary.
@@ -25,7 +26,7 @@ const contentDimensions = {
     }}}
 };
 
-function setup({cachedNodes = [], response = [targetNode], failure = null, singleNode = null, singleNodeFailure = null} = {}) {
+function setup({cachedNodes = [], response = [targetNode], failure = null, singleNode = null, singleNodeFailure = null, openDocumentNode = documentNode, dimensions = contentDimensions} = {}) {
     const dispatched = [];
     const queries = [];
     const singleNodeQueries = [];
@@ -58,7 +59,7 @@ function setup({cachedNodes = [], response = [targetNode], failure = null, singl
     }, module, module.exports);
 
     let listener;
-    let currentDocumentNode = documentNode;
+    let currentDocumentNode = openDocumentNode;
     new module.exports.ContentCanvasService(
         {get: () => ({translate: (key, fallback) => fallback ?? key})},
         {
@@ -67,7 +68,7 @@ function setup({cachedNodes = [], response = [targetNode], failure = null, singl
                     documentNode: currentDocumentNode,
                     byContextPath: Object.fromEntries(cachedNodes.map(node => [node.contextPath, node]))
                 },
-                contentDimensions,
+                contentDimensions: dimensions,
                 workspaces: {personalWorkspace: {name: 'user-editor'}}
             }}),
             dispatch: event => dispatched.push(event)
@@ -87,12 +88,12 @@ function setup({cachedNodes = [], response = [targetNode], failure = null, singl
     };
 }
 
-function assertNavigated(dispatched) {
+function assertNavigated(dispatched, node = targetNode) {
     const error = dispatched.find(event => event.type === 'flash');
     assert.equal(error, undefined, error?.args[1]);
     assert.deepEqual(dispatched.filter(event => event.type !== 'merge'), [
-        {type: 'setSrc', args: [targetNode.uri]},
-        {type: 'setDocumentNode', args: [targetNode.contextPath]}
+        {type: 'setSrc', args: [node.uri]},
+        {type: 'setDocumentNode', args: [node.contextPath]}
     ]);
 }
 
@@ -251,4 +252,31 @@ test('focuses only content nodes of the active dimensions', () => {
     const fixture = setup({cachedNodes: [otherLanguage, activeLanguage]});
     fixture.focusContent(contentIdentifier);
     assert.deepEqual(fixture.dispatched[0], {type: 'focus', args: [activeLanguage.contextPath]});
+});
+
+describe.each(neosSites)('on a site $name', ({context, contentDimensions: dimensions}) => {
+    const openDocumentNode = `/sites/example@${context}`;
+    const page = {...targetNode, contextPath: `/sites/example/references/tunnel@${context}`};
+
+    test('opens a cached page from a chat link by its identifier', async () => {
+        const fixture = setup({openDocumentNode, dimensions, cachedNodes: [page]});
+        await fixture.click();
+        assertNavigated(fixture.dispatched, page);
+        assert.deepEqual(fixture.queries, []);
+    });
+
+    test('looks an uncached page up by its identifier in the current context', async () => {
+        const fixture = setup({openDocumentNode, dimensions, response: [page]});
+        await fixture.click();
+        assertNavigated(fixture.dispatched, page);
+        assert.deepEqual(fixture.queries, [{context: openDocumentNode, selector: `#${identifier}`}]);
+    });
+
+    test('focuses a content element of the open page', () => {
+        const contentIdentifier = '0b2f4f8e-0c55-4d57-9c43-3b7c3f0ad0e1';
+        const text = {identifier: contentIdentifier, contextPath: `/sites/example/main/text@${context}`};
+        const fixture = setup({openDocumentNode, dimensions, cachedNodes: [text]});
+        fixture.focusContent(contentIdentifier);
+        assert.deepEqual(fixture.dispatched[0], {type: 'focus', args: [text.contextPath]});
+    });
 });

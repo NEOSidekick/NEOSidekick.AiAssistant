@@ -10,6 +10,11 @@ use Neos\ContentRepository\Core\NodeType\NodeTypeName;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
+use Flowpack\NodeTemplates\Domain\ErrorHandling\ProcessingErrors;
+use Flowpack\NodeTemplates\Domain\NodeCreation\ReferencesProcessor;
+use Flowpack\NodeTemplates\Domain\NodeCreation\TransientNode;
+use Neos\ContentRepository\Core\Projection\ContentGraph\Filter\FindChildNodesFilter;
+use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateIds;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
 use NEOSidekick\AiAssistant\Service\PropertyNormalizer;
@@ -138,6 +143,7 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $this->assertSame(0, $json['appliedPatchCount']);
         $this->assertSame([], $json['results']);
         $this->assertSame([], $json['documentNodeIds']);
+        $this->assertFalse($json['executionStarted']);
     }
 
     /**
@@ -177,11 +183,58 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $json = $result->jsonSerialize();
         $this->assertSame(1, $json['appliedPatchCount']);
         $this->assertSame([$this->pageAIdentifier], $json['documentNodeIds']);
+        $this->assertTrue($json['executionStarted']);
         $this->assertSame(
             'changed',
             $this->subgraph($this->currentUserWorkspace)->findNodeById(NodeAggregateId::fromString($this->pageATextIdentifier))?->getProperty('text'),
             'The first patch was written'
         );
+    }
+
+    /**
+     * The node is created, then its references are refused by the content repository: the failing
+     * first patch wrote part of its change, so the failure names its page and that execution started.
+     */
+    #[Test]
+    public function aCreateThatFailsAfterTheNodeWasCreatedNamesItsPage(): void
+    {
+        $service = $this->serviceWhoseReferencesTheContentRepositoryRefuses();
+
+        $result = $this->applyPatches([
+            ['operation' => 'createNode', 'positionRelativeToNodeId' => $this->pageAMainIdentifier, 'nodeType' => self::TEXT_NODE_TYPE, 'position' => 'into', 'properties' => ['text' => 'new']],
+        ], $service);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertSame(2, count($this->subgraph($this->currentUserWorkspace)->findChildNodes(NodeAggregateId::fromString($this->pageAMainIdentifier), FindChildNodesFilter::create())), 'The node was created');
+        $json = $result->jsonSerialize();
+        $this->assertSame(0, $json['appliedPatchCount']);
+        $this->assertSame([$this->pageAIdentifier], $json['documentNodeIds']);
+        $this->assertTrue($json['executionStarted']);
+    }
+
+    /**
+     * The properties are written, then the references are refused by the content repository.
+     */
+    #[Test]
+    public function anUpdateThatFailsAfterThePropertiesWereWrittenNamesItsPage(): void
+    {
+        $service = $this->serviceWhoseReferencesTheContentRepositoryRefuses();
+
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
+            ['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']],
+        ], $service);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertSame(
+            'changed',
+            $this->subgraph($this->currentUserWorkspace)->findNodeById(NodeAggregateId::fromString($this->pageATextIdentifier))?->getProperty('text'),
+            'The properties were written'
+        );
+        $json = $result->jsonSerialize();
+        $this->assertSame(0, $json['appliedPatchCount']);
+        $this->assertSame([$this->pageAIdentifier], $json['documentNodeIds']);
+        $this->assertTrue($json['executionStarted']);
     }
 
     /**
@@ -204,6 +257,28 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 
         $this->assertTrue($second->isSuccess(), json_encode($second));
         $this->assertSame([$this->pageBIdentifier], $second->getDocumentNodeIds());
+    }
+
+    /**
+     * Every patch gets a reference its node type does not declare; the content repository refuses it
+     * only when it handles the references command, after the node or its properties were written.
+     */
+    private function serviceWhoseReferencesTheContentRepositoryRefuses(): NodePatchService
+    {
+        $service = $this->objectManager->get(NodePatchService::class);
+        $pageBIdentifier = $this->pageBIdentifier;
+        $this->inject($service, 'referencesProcessor', new class ($pageBIdentifier) extends ReferencesProcessor {
+            public function __construct(private readonly string $target)
+            {
+            }
+
+            public function processAndValidateReferences(TransientNode $node, ProcessingErrors $processingErrors): array
+            {
+                return ['undeclaredReference' => NodeAggregateIds::fromArray([$this->target])];
+            }
+        });
+
+        return $service;
     }
 
     /**

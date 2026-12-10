@@ -47,12 +47,19 @@ final class PatchResult implements JsonSerializable
     private array $documentNodeIds;
 
     /**
+     * Whether a failed batch passed validation and its execution began: then even with no patch
+     * applied, the failing first patch may have written part of its change.
+     */
+    private bool $executionStarted;
+
+    /**
      * @param bool $success
      * @param bool $dryRun
      * @param array<int, array<string, mixed>> $results
      * @param PatchError|null $error
      * @param bool $rollbackPerformed
      * @param array<int, string> $documentNodeIds
+     * @param bool $executionStarted
      */
     private function __construct(
         bool $success,
@@ -60,7 +67,8 @@ final class PatchResult implements JsonSerializable
         array $results,
         ?PatchError $error,
         bool $rollbackPerformed,
-        array $documentNodeIds = []
+        array $documentNodeIds = [],
+        bool $executionStarted = false
     ) {
         $this->success = $success;
         $this->dryRun = $dryRun;
@@ -68,6 +76,7 @@ final class PatchResult implements JsonSerializable
         $this->error = $error;
         $this->rollbackPerformed = $rollbackPerformed;
         $this->documentNodeIds = $documentNodeIds;
+        $this->executionStarted = $executionStarted;
     }
 
     /**
@@ -90,7 +99,8 @@ final class PatchResult implements JsonSerializable
      * @param PatchError $error
      * @param bool $rollbackPerformed
      * @param array<int, array<string, mixed>> $appliedResults Results of the patches executed before the failing one
-     * @param array<int, string> $documentNodeIds Identifiers of the documents the executed patches changed
+     * @param array<int, string> $documentNodeIds Identifiers of the documents the executed patches changed, including the one the failing patch may have changed in part
+     * @param bool $executionStarted Whether the batch passed validation and its execution began
      * @return self
      */
     public static function failure(
@@ -98,9 +108,10 @@ final class PatchResult implements JsonSerializable
         PatchError $error,
         bool $rollbackPerformed = false,
         array $appliedResults = [],
-        array $documentNodeIds = []
+        array $documentNodeIds = [],
+        bool $executionStarted = false
     ): self {
-        return new self(false, $dryRun, $appliedResults, $error, $rollbackPerformed, array_values(array_unique($documentNodeIds)));
+        return new self(false, $dryRun, $appliedResults, $error, $rollbackPerformed, array_values(array_unique($documentNodeIds)), $executionStarted);
     }
 
     public function isSuccess(): bool
@@ -129,6 +140,11 @@ final class PatchResult implements JsonSerializable
     public function isRollbackPerformed(): bool
     {
         return $this->rollbackPerformed;
+    }
+
+    public function isExecutionStarted(): bool
+    {
+        return $this->executionStarted;
     }
 
     /**
@@ -166,6 +182,7 @@ final class PatchResult implements JsonSerializable
             $data['appliedPatchCount'] = $this->getAppliedPatchCount();
             $data['results'] = $this->results;
             $data['documentNodeIds'] = $this->documentNodeIds;
+            $data['executionStarted'] = $this->executionStarted;
         }
 
         return $data;

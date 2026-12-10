@@ -11,6 +11,7 @@ use Neos\ContentRepository\Domain\Repository\NodeDataRepository;
 use Neos\ContentRepository\Domain\Service\Context;
 use Neos\ContentRepository\Domain\Service\ContextFactoryInterface;
 use Neos\ContentRepository\Domain\Service\NodeTypeManager;
+use Neos\ContentRepository\Domain\Utility\NodePaths;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Persistence\PersistenceManagerInterface;
 use Neos\Flow\Security\Exception\AccessDeniedException;
@@ -38,6 +39,12 @@ use NEOSidekick\AiAssistant\Exception\PatchFailedException;
  */
 class NodePatchService
 {
+    /**
+     * More changed pages than this get no review link: the link would exceed what web servers
+     * accept as a request line.
+     */
+    public const MAX_REVIEW_DOCUMENTS = 20;
+
     /**
      * @Flow\Inject
      * @var EntityManagerInterface
@@ -186,12 +193,15 @@ class NodePatchService
                 $results[] = $patchResult;
             }
 
+            // Looked up before the commit: a failure after it would report a committed batch as rolled back.
+            $reviewDocumentContextPaths = $this->resolveReviewDocumentContextPaths($context, $workspace, $dimensions);
+
             // Flush changes to database and commit the transaction
             // Note: flush() executes SQL for pending changes; commit() finalizes the transaction
             $this->entityManager->flush();
             $this->entityManager->commit();
 
-            return PatchResult::success($results, array_keys($this->changedDocumentNodeIds));
+            return PatchResult::success($results, array_keys($this->changedDocumentNodeIds), $reviewDocumentContextPaths);
         } catch (PatchFailedException $e) {
             $this->rollbackAndDiscardPendingChanges();
 
@@ -240,6 +250,36 @@ class NodePatchService
             $this->changedDocumentNodeIds[$childNode->getIdentifier()] = true;
             $this->rememberDocumentsBelow($childNode);
         }
+    }
+
+    /**
+     * The context paths of the changed pages that still exist, for the review link: the address
+     * each page has after the batch, in the workspace and dimensions written in.
+     *
+     * The address is taken from the stored node data, not from the node objects of the context:
+     * after a move in dimensions with a fallback chain, the node object of a page below the moved
+     * page still returns its old path. A page without node data or with removed node data (a
+     * deleted page and the pages below it) is left out.
+     *
+     * @param array<string, array<int, string>> $dimensions The resolved dimensions written in
+     * @return array<int, string> Empty when no page is left or more than MAX_REVIEW_DOCUMENTS are
+     */
+    private function resolveReviewDocumentContextPaths(Context $context, string $workspaceName, array $dimensions): array
+    {
+        $workspace = $context->getWorkspace();
+        $contextPaths = [];
+        foreach (array_keys($this->changedDocumentNodeIds) as $documentNodeId) {
+            $nodeData = $this->nodeDataRepository->findOneByIdentifier((string)$documentNodeId, $workspace, $dimensions);
+            if ($nodeData === null || $nodeData->isRemoved()) {
+                continue;
+            }
+            if (count($contextPaths) === self::MAX_REVIEW_DOCUMENTS) {
+                return [];
+            }
+            $contextPaths[] = NodePaths::generateContextPath($nodeData->getPath(), $workspaceName, $dimensions);
+        }
+
+        return $contextPaths;
     }
 
     /**

@@ -7,6 +7,7 @@ use Neos\ContentRepository\Core\Feature\NodeCreation\Command\CreateNodeAggregate
 use Neos\ContentRepository\Core\Feature\NodeModification\Dto\PropertyValuesToWrite;
 use Neos\ContentRepository\Core\NodeType\NodeType;
 use Neos\ContentRepository\Core\NodeType\NodeTypeName;
+use Neos\ContentRepository\Core\SharedModel\Node\NodeAddress;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeAggregateId;
 use Neos\ContentRepository\Core\SharedModel\Node\NodeName;
 use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
@@ -23,7 +24,9 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * A successful batch names the documents (pages) it changed in `documentNodeIds`, so the chat can
- * tell the Neos UI whether the page the editor looks at has to be reloaded.
+ * tell the Neos UI whether the page the editor looks at has to be reloaded. It also hands the
+ * controller the node addresses of the changed pages that still exist, in the workspace and
+ * dimensions written in, for the review link (`reviewPath`).
  */
 class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 {
@@ -295,6 +298,74 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $this->assertSame([$this->pageBIdentifier], $second->getDocumentNodeIds());
     }
 
+    #[Test]
+    public function theReviewDocumentsAreTheChangedPagesInTheWorkspaceWrittenIn(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
+            ['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->reviewAddress($this->pageAIdentifier), $this->reviewAddress($this->pageBIdentifier)], $result->getReviewDocuments());
+        $this->assertArrayNotHasKey('reviewDocuments', $result->jsonSerialize());
+    }
+
+    #[Test]
+    public function aMovedPageIsReviewedWithThePagesBelowIt(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->reviewAddress($this->childIdentifier), $this->reviewAddress($this->grandchildIdentifier)], $result->getReviewDocuments());
+    }
+
+    #[Test]
+    public function deletedPagesAreNotReviewed(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']],
+            ['operation' => 'deleteNode', 'nodeId' => $this->pageAIdentifier],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->reviewAddress($this->pageBIdentifier)], $result->getReviewDocuments());
+
+        $onlyDeleted = $this->applyPatches([
+            ['operation' => 'deleteNode', 'nodeId' => $this->pageBIdentifier],
+        ]);
+        $this->assertSame([], $onlyDeleted->getReviewDocuments(), json_encode($onlyDeleted));
+    }
+
+    #[Test]
+    public function moreChangedPagesThanALinkCanCarryAreNotReviewed(): void
+    {
+        $patches = [];
+        for ($i = 0; $i <= NodePatchService::MAX_REVIEW_DOCUMENTS; $i++) {
+            $patches[] = ['operation' => 'createNode', 'positionRelativeToNodeId' => $this->pageBIdentifier, 'nodeType' => self::PAGE_NODE_TYPE, 'position' => 'into', 'properties' => ['title' => 'New ' . $i, 'uriPathSegment' => 'new-' . $i]];
+        }
+
+        $result = $this->applyPatches($patches);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertCount(NodePatchService::MAX_REVIEW_DOCUMENTS + 1, $result->getDocumentNodeIds());
+        $this->assertSame([], $result->getReviewDocuments());
+    }
+
+    #[Test]
+    public function aFailedBatchHasNoReviewDocuments(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
+            ['operation' => 'updateNode', 'nodeId' => '00000000-0000-0000-0000-000000000000', 'properties' => ['text' => 'missing']],
+        ]);
+
+        $this->assertFalse($result->isSuccess());
+        $this->assertSame([], $result->getReviewDocuments());
+    }
+
     /**
      * Every patch gets a reference its node type does not declare; the content repository refuses it
      * only when it handles the references command, after the node or its properties were written.
@@ -342,6 +413,18 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $this->assertNotNull($main, 'Tethered "main" child was not created');
 
         return $main->aggregateId;
+    }
+
+    private function reviewAddress(string $documentNodeId): string
+    {
+        $language = $this->primaryLanguage();
+
+        return NodeAddress::create(
+            $this->contentRepository->id,
+            WorkspaceName::fromString($this->currentUserWorkspace),
+            $this->dimensionSpacePoint($language),
+            NodeAggregateId::fromString($documentNodeId)
+        )->toJson();
     }
 
     /**

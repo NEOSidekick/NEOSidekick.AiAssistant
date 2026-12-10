@@ -155,7 +155,7 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     public function aBatchThatFailsAfterItsFirstWriteNamesWhatItWrote(): void
     {
         $service = $this->objectManager->get(NodePatchService::class);
-        $this->inject($service, 'propertyNormalizer', new class extends PropertyNormalizer {
+        $this->replaceDependency($service, 'propertyNormalizer', new class extends PropertyNormalizer {
             private int $calls = 0;
 
             public function normalizeProperties(array $properties, NodeType $nodeType): array
@@ -189,6 +189,42 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
             $this->subgraph($this->currentUserWorkspace)->findNodeById(NodeAggregateId::fromString($this->pageATextIdentifier))?->getProperty('text'),
             'The first patch was written'
         );
+    }
+
+    /**
+     * A PHP error, not an exception, in the second patch after the first one wrote: the batch still
+     * answers with its failure body, so the editor's page is reloaded.
+     */
+    #[Test]
+    public function aBatchThatHitsAPhpErrorAfterItsFirstWriteNamesWhatItWrote(): void
+    {
+        $service = $this->objectManager->get(NodePatchService::class);
+        $this->replaceDependency($service, 'propertyNormalizer', new class extends PropertyNormalizer {
+            private int $calls = 0;
+
+            public function normalizeProperties(array $properties, NodeType $nodeType): array
+            {
+                if (++$this->calls > 1) {
+                    throw new \TypeError('Normalizing failed');
+                }
+
+                return parent::normalizeProperties($properties, $nodeType);
+            }
+        });
+
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->pageATextIdentifier, 'properties' => ['text' => 'changed']],
+            ['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']],
+        ], $service);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertSame(1, $result->getError()->getPatchIndex());
+        $this->assertSame('updateNode', $result->getError()->getOperation());
+        $this->assertStringContainsString('Normalizing failed', $result->getError()->getMessage());
+        $json = $result->jsonSerialize();
+        $this->assertSame(1, $json['appliedPatchCount']);
+        $this->assertSame([$this->pageAIdentifier], $json['documentNodeIds']);
+        $this->assertTrue($json['executionStarted']);
     }
 
     /**
@@ -267,7 +303,7 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
     {
         $service = $this->objectManager->get(NodePatchService::class);
         $pageBIdentifier = $this->pageBIdentifier;
-        $this->inject($service, 'referencesProcessor', new class ($pageBIdentifier) extends ReferencesProcessor {
+        $this->replaceDependency($service, 'referencesProcessor', new class ($pageBIdentifier) extends ReferencesProcessor {
             public function __construct(private readonly string $target)
             {
             }

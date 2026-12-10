@@ -85,7 +85,7 @@ class AppContractFixturesTest extends FunctionalTestCase
     public function aBatchThatFailsAfterItsFirstWriteHasTheShapeOfItsFixture(): void
     {
         $service = $this->objectManager->get(NodePatchService::class);
-        $this->inject($service, 'propertyNormalizer', new class extends PropertyNormalizer {
+        $this->replaceDependency($service, 'propertyNormalizer', new class extends PropertyNormalizer {
             private int $calls = 0;
 
             public function normalizeProperties(array $properties, NodeType $nodeType): array

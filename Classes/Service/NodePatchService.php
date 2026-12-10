@@ -195,7 +195,7 @@ class NodePatchService
             $this->sourceSubgraph = $sourceDimensionSpacePoint === null
                 ? null
                 : $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $sourceDimensionSpacePoint);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return PatchResult::failure(
                 $dryRun,
                 new PatchError($e->getMessage(), 0, 'unknown'),
@@ -282,7 +282,7 @@ class NodePatchService
                 array_keys($this->changedDocumentNodeIds),
                 true
             );
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return PatchResult::failure(
                 $dryRun,
                 new PatchError($e->getMessage(), $currentIndex, 'unknown'),
@@ -556,7 +556,7 @@ class NodePatchService
             ];
         } catch (PatchFailedException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             throw new PatchFailedException(
                 sprintf(
                     'Failed to create node relative to %s: %s',
@@ -771,7 +771,7 @@ class NodePatchService
             return $node->aggregateId->value;
         } catch (PatchFailedException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             throw new PatchFailedException(
                 sprintf('Failed to update %s: %s', $this->describeAnchor($patch->getNodeId(), $node), $e->getMessage()),
                 $index,
@@ -847,7 +847,7 @@ class NodePatchService
             return $node->aggregateId->value;
         } catch (PatchFailedException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             throw new PatchFailedException(
                 sprintf('Failed to move %s: %s', $this->describeAnchor($patch->getNodeId(), $node), $e->getMessage()),
                 $index,
@@ -883,7 +883,7 @@ class NodePatchService
                     $targetOrigin
                 ));
             }
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             throw new PatchFailedException(
                 sprintf('Failed to create the variant of "%s": %s', $patch->getNodeId(), $e->getMessage()),
                 $index,
@@ -920,7 +920,7 @@ class NodePatchService
             return $this->planVariantsOf($patch, $index, $contentRepository, $subgraph);
         } catch (PatchFailedException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             throw new PatchFailedException(
                 sprintf('Failed to check the variant of "%s": %s', $patch->getNodeId(), $e->getMessage()),
                 $index,
@@ -1090,7 +1090,7 @@ class NodePatchService
             return $node->aggregateId->value;
         } catch (PatchFailedException $e) {
             throw $e;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             throw new PatchFailedException(
                 sprintf('Failed to delete %s: %s', $this->describeAnchor($patch->getNodeId(), $node), $e->getMessage()),
                 $index,

@@ -33,6 +33,8 @@ use Neos\ContentRepository\Core\SharedModel\Workspace\WorkspaceName;
 use Neos\ContentRepositoryRegistry\ContentRepositoryRegistry;
 use Neos\Flow\Http\ServerRequestAttributes;
 use Neos\Flow\Mvc\ActionRequest;
+use Neos\Flow\ObjectManagement\DependencyInjection\DependencyProxy;
+use Neos\Utility\ObjectAccess;
 use Neos\Flow\Mvc\ActionResponse;
 use Neos\Flow\Mvc\Controller\Arguments;
 use Neos\Flow\Mvc\Controller\ControllerContext;
@@ -159,6 +161,20 @@ abstract class FunctionalTestCase extends \Neos\Flow\Tests\FunctionalTestCase
         } finally {
             parent::tearDown();
         }
+    }
+
+    /**
+     * Replaces a dependency of an object for the test. A lazily injected singleton is first activated:
+     * Flow activates all lazy references to a singleton at once, and would overwrite the replacement
+     * as soon as another object uses that singleton for the first time.
+     */
+    protected function replaceDependency(object $object, string $propertyName, object $dependency): void
+    {
+        $current = ObjectAccess::getProperty($object, $propertyName, true);
+        if ($current instanceof DependencyProxy) {
+            $current->_activateDependency();
+        }
+        $this->inject($object, $propertyName, $dependency);
     }
 
     /**

@@ -5,6 +5,7 @@ import {selectors} from "@neos-project/neos-ui-redux-store";
 import {neos} from "@neos-project/neos-ui-decorators";
 import {I18nRegistry} from "@neos-project/neos-ts-interfaces";
 import {SidekickFrontendConfiguration} from "../../interfaces";
+import {ContentTreeService} from "../../Service/ContentTreeService";
 import {takeEmbedTokenForFrameLoad} from "../../Service/embedToken";
 import {createFrameLoadWatch, FrameLoadPhase} from "../../Service/frameLoadWatch";
 import FramePlaceholder from "./FramePlaceholder";
@@ -14,6 +15,7 @@ const PLACEHOLDER_FADE_OUT_MS = 300;
 
 interface SidekickIFrameProps {
     configuration: SidekickFrontendConfiguration;
+    contentTreeService: ContentTreeService;
     i18nRegistry: I18nRegistry;
     activeContentDimensions: any;
     interfaceLanguage: any;
@@ -33,6 +35,7 @@ interface SidekickIFrameState {
  */
 @neos((globalRegistry: any) => ({
     configuration: globalRegistry.get('NEOSidekick.AiAssistant').get('configuration'),
+    contentTreeService: globalRegistry.get('NEOSidekick.AiAssistant').get('contentTreeService'),
     i18nRegistry: globalRegistry.get('i18n'),
 }))
 @connect(state => ({
@@ -42,6 +45,7 @@ interface SidekickIFrameState {
 export default class SidekickIFrame extends PureComponent<SidekickIFrameProps, SidekickIFrameState> {
     static propTypes = {
         configuration: PropTypes.object.isRequired,
+        contentTreeService: PropTypes.object.isRequired,
         i18nRegistry: PropTypes.object.isRequired,
         activeContentDimensions: PropTypes.object.isRequired,
         interfaceLanguage: PropTypes.string.isRequired,
@@ -137,7 +141,7 @@ export default class SidekickIFrame extends PureComponent<SidekickIFrameProps, S
     };
 
     getUri(embedToken: string | null) {
-        const {configuration, activeContentDimensions, interfaceLanguage} = this.props;
+        const {configuration, contentTreeService, activeContentDimensions, interfaceLanguage} = this.props;
         const iframeSrc = new URL(`${configuration.apiDomain}/agentic-chat/`);
         iframeSrc.searchParams.append('contentLanguage', activeContentDimensions.language ? activeContentDimensions.language[0] : configuration['defaultLanguage']);
         iframeSrc.searchParams.append('interfaceLanguage', interfaceLanguage);
@@ -146,6 +150,11 @@ export default class SidekickIFrame extends PureComponent<SidekickIFrameProps, S
         iframeSrc.searchParams.append('plattform', 'neos');
         iframeSrc.searchParams.append('domain', configuration.domain);
         iframeSrc.searchParams.append('siteName', configuration.siteName)
+        // The website whose settings the assistant uses: the site the editor works on when the
+        // frame loads (each content tree answer names the current one), and the site that owns
+        // the address the backend is served on, empty when the plugin cannot tell.
+        iframeSrc.searchParams.append('siteNodeName', contentTreeService.getSiteNodeName());
+        iframeSrc.searchParams.append('addressSite', configuration.addressSite ?? '');
         // The Neos backend page's real browser origin. `domain` above is the *site's* public base
         // URI, which may differ from where the backend is served; the assistant needs the actual
         // parent origin to target postMessage back at this window.

@@ -72,7 +72,10 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
     globalRegistry.set('NEOSidekick.AiAssistant', new SynchronousRegistry(""));
     const neosidekickRegistry = globalRegistry.get('NEOSidekick.AiAssistant');
     neosidekickRegistry.set('configuration', configuration);
-    const externalService = createApiService(configuration);
+    const nodeTypesRegistry = globalRegistry.get('@neos-project/neos-ui-contentrepository');
+    const contentTreeService = new ContentTreeService(store, nodeTypesRegistry);
+    neosidekickRegistry.set('contentTreeService', contentTreeService);
+    const externalService = createApiService(configuration, () => contentTreeService.getSiteNodeName());
     neosidekickRegistry.set('externalService', externalService);
     const contentService = createContentService(globalRegistry, store);
     neosidekickRegistry.set('contentService', contentService);
@@ -82,9 +85,6 @@ manifest("NEOSidekick.AiAssistant", {}, (globalRegistry: SynchronousMetaRegistry
     neosidekickRegistry.set('iFrameApiService', iFrameApiService);
     const contentCanvasService = createContentCanvasService(globalRegistry, store, iFrameApiService, neosUiConfiguration?.nodeTree);
     neosidekickRegistry.set('contentCanvasService', contentCanvasService);
-    const nodeTypesRegistry = globalRegistry.get('@neos-project/neos-ui-contentrepository');
-    const contentTreeService = new ContentTreeService(store, nodeTypesRegistry);
-    neosidekickRegistry.set('contentTreeService', contentTreeService);
 
     // A duplicate trigger must never be dropped silently: the service shares the in-flight attempt
     // for a given state, so no second do-authorize is fired against an already-consumed state, but

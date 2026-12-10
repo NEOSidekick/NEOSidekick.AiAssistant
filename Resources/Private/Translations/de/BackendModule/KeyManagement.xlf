@@ -79,8 +79,8 @@
                 <target xml:lang="de" state="translated">Schlüssel dieser Installation ersetzen? Nur im Original: Redakteure und Tools hier arbeiten weiter, Kopien mit dem alten Schlüssel nicht mehr. Auf einer zweiten Installation verliert das Original dadurch seinen Schlüssel und seine Redakteure ihren Gesprächsverlauf.</target>
             </trans-unit>
             <trans-unit id="reenrol.confirmCopy" xml:space="preserve">
-                <source>Give this copy its own key? Only on a second installation with a copy of the original's database, not for a new address or website of this installation and not after a server move or a restore. The original keeps working; tools and editors here must be connected again, and the conversation history starts anew here.</source>
-                <target xml:lang="de" state="translated">Dieser Kopie einen eigenen Schlüssel geben? Nur auf einer zweiten Installation mit einer Kopie der Datenbank des Originals, nicht für eine neue Adresse oder Website dieser Installation und nicht nach einem Serverumzug oder einer Wiederherstellung. Das Original arbeitet weiter; Tools und Redakteure hier müssen neu verbunden werden, und der Gesprächsverlauf beginnt hier neu.</target>
+                <source>Give this copy its own key? Only on a second installation with a copy of the original's database, not for a new address or website of this installation and not after a server move or a restore. The original keeps working; tools and editors here must be connected again, and the conversation history starts anew here. Website settings and assistant notes are carried over when a site is first used here.</source>
+                <target xml:lang="de" state="translated">Dieser Kopie einen eigenen Schlüssel geben? Nur auf einer zweiten Installation mit einer Kopie der Datenbank des Originals, nicht für eine neue Adresse oder Website dieser Installation und nicht nach einem Serverumzug oder einer Wiederherstellung. Das Original arbeitet weiter; Tools und Redakteure hier müssen neu verbunden werden, und der Gesprächsverlauf beginnt hier neu. Website-Einstellungen und Assistenten-Notizen werden übernommen, sobald eine Website hier zum ersten Mal verwendet wird.</target>
             </trans-unit>
             <trans-unit id="question.intro" xml:space="preserve">
                 <source>This installation answers on {0}. NEOSidekick registered it as {1}. Choose below what applies: a new address of this installation, a copy or a move.</source>
@@ -131,8 +131,8 @@
                 <target xml:lang="de" state="translated">Alte Adresse trennen und diese hier registrieren</target>
             </trans-unit>
             <trans-unit id="answer3.confirm" xml:space="preserve">
-                <source>Disconnect {0} from NEOSidekick and register this address instead? Editors on {0} lose the assistant.</source>
-                <target xml:lang="de" state="translated">{0} von NEOSidekick trennen und stattdessen diese Adresse registrieren? Redakteure auf {0} verlieren den Assistenten.</target>
+                <source>Disconnect {0} from NEOSidekick and register this address instead? Editors on {0} lose the assistant. Website settings and assistant notes move along.</source>
+                <target xml:lang="de" state="translated">{0} von NEOSidekick trennen und stattdessen diese Adresse registrieren? Redakteure auf {0} verlieren den Assistenten. Website-Einstellungen und Assistenten-Notizen ziehen mit um.</target>
             </trans-unit>
             <trans-unit id="technical.headline" xml:space="preserve">
                 <source>Technical details</source>

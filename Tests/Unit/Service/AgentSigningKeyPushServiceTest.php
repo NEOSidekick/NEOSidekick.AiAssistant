@@ -50,6 +50,22 @@ class AgentSigningKeyPushServiceTest extends TestCase
      */
     private const DEFAULT_HOSTS = ['https://www.example.com', 'https://example2.com'];
 
+    /**
+     * The payload of every push that is not the administrator's re-enrolment, in order.
+     */
+    private const PUSH_FIELDS_WITHOUT_FORK_PROOF = [
+        'public_key_pem',
+        'kid',
+        'domain',
+        'plugin_version',
+        'chain_kid',
+        'chain_signature',
+        'relabel',
+        'hosts',
+        'hosts_signed_at',
+        'hosts_signature',
+    ];
+
     private InMemoryAgentSigningKeyRecordRepository $repository;
 
     /**
@@ -1100,6 +1116,7 @@ class AgentSigningKeyPushServiceTest extends TestCase
         self::assertTrue($result->successful, (string)$result->errorMessage);
         self::assertNull($this->lastRequestBody()['chain_kid']);
         self::assertNull($this->lastRequestBody()['chain_signature']);
+        self::assertArrayNotHasKey('fork_kid', $this->lastRequestBody(), 'a key that cannot sign proves no origin');
         self::assertFalse($this->createKeyPairService()->hasPendingKeyPair(), 'the pending pair replaced the unusable live pair');
         self::assertStringContainsString('PRIVATE KEY', $this->requireRecord()->getPrivateKeyPem());
     }
@@ -1187,6 +1204,121 @@ class AgentSigningKeyPushServiceTest extends TestCase
         $body = $this->lastRequestBody();
         self::assertSame(self::FIXTURE_KID, $body['chain_kid']);
         self::assertNotNull($body['chain_signature']);
+    }
+
+    /**
+     * The fork proof is a cross-repo contract like the host set: NEOSidekick's suite asserts the
+     * same vector (Tests/Fixtures/fork-proof-vector.json, test-only keys). RS256 is
+     * deterministic, so the signature this plugin makes is the vector's, byte for byte.
+     *
+     * @test
+     */
+    public function theForkProofStringAndItsSignatureAreTheVectorSharedWithNeosidekick(): void
+    {
+        $vector = json_decode((string)file_get_contents(__DIR__ . '/../../Fixtures/fork-proof-vector.json'), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($vector['fork_kid'], AgentKeyPairService::deriveKeyId($vector['original_public_key_pem']));
+        self::assertSame($vector['new_kid'], AgentKeyPairService::deriveKeyId($vector['new_public_key_pem']));
+
+        $signedText = AgentSigningKeyPushService::canonicalForkString($vector['new_kid'], $vector['fork_kid'], $vector['fork_signed_at']);
+
+        self::assertSame($vector['signed_text'], $signedText);
+        self::assertSame(
+            1,
+            openssl_verify($vector['signed_text'], (string)base64_decode($vector['fork_signature'], true), $vector['original_public_key_pem'], OPENSSL_ALGO_SHA256),
+            'the vector\'s signature verifies over the vector\'s text'
+        );
+        self::assertSame($vector['fork_signature'], AgentSigningKeyPushService::signWithPrivateKey($signedText, $vector['original_private_key_pem']));
+    }
+
+    /**
+     * "This is a copy": the copied database still holds the original's key as its live pair, and
+     * that key signs which installation the copy comes from. The proof names the announced key,
+     * so it cannot be moved to another one, and it is dated now.
+     *
+     * @test
+     */
+    public function anExplicitReenrolmentCarriesAForkProofSignedByTheLiveKeyOverTheAnnouncedKey(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([$this->confirmedResponse('root-kid-2', 'new-kid')]);
+
+        $result = $service->rotateKeyPair(null, false, true);
+
+        self::assertTrue($result->successful, (string)$result->errorMessage);
+        $body = $this->lastRequestBody();
+        self::assertNull($body['chain_kid'], 'a fork proof never travels with a chain');
+        self::assertNull($body['chain_signature']);
+        self::assertSame(self::FIXTURE_KID, $body['fork_kid'], 'the key the copy was made with');
+        self::assertNotSame(self::FIXTURE_KID, $body['kid']);
+        self::assertIsInt($body['fork_signed_at']);
+        self::assertEqualsWithDelta(time(), $body['fork_signed_at'], 5);
+        self::assertSame(
+            1,
+            openssl_verify(
+                "neosidekick-fork-v1\n" . $body['kid'] . "\n" . self::FIXTURE_KID . "\n" . $body['fork_signed_at'] . "\n",
+                (string)base64_decode((string)$body['fork_signature'], true),
+                $this->fixturePublicKeyPem(),
+                OPENSSL_ALGO_SHA256
+            ),
+            'signed by the live key, not by the announced one'
+        );
+    }
+
+    /**
+     * Whether a pending pair came from a re-enrolment is not stored. A re-enrolment whose push
+     * failed is therefore repeated by the administrator; the unattended retry and `agentkey:push`
+     * send the waiting pair chained, as they send every waiting pair, and prove no origin.
+     *
+     * @test
+     */
+    public function aRetryOfAFailedReenrolmentCarriesNoForkProof(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([
+            new Response(503, [], 'maintenance'),
+            new Response(503, [], 'maintenance'),
+            new Response(503, [], 'maintenance'),
+        ]);
+        self::assertFalse($service->rotateKeyPair(null, false, true)->successful);
+        self::assertArrayHasKey('fork_kid', $this->lastRequestBody());
+        $announcedKid = $this->lastRequestBody()['kid'];
+        $this->agePendingPairBySeconds(120);
+
+        self::assertNotNull($service->pushIfNecessary());
+
+        self::assertCount(2, $this->requestHistory);
+        $body = $this->lastRequestBody();
+        self::assertSame($announcedKid, $body['kid'], 'the same waiting pair');
+        self::assertSame(self::FIXTURE_KID, $body['chain_kid']);
+        self::assertSame(self::PUSH_FIELDS_WITHOUT_FORK_PROOF, array_keys($body));
+
+        $service->push();
+
+        self::assertCount(3, $this->requestHistory);
+        self::assertSame(self::PUSH_FIELDS_WITHOUT_FORK_PROOF, array_keys($this->lastRequestBody()));
+    }
+
+    /**
+     * NEOSidekick must be able to tell an older plugin's push from a re-enrolment by the fields
+     * alone: every other push - the live key, a rotation, a relabel - sends exactly the fields it
+     * sent before the fork proof existed.
+     *
+     * @test
+     */
+    public function everyPushButTheReenrolmentSendsExactlyTheFieldsOfAnOlderPlugin(): void
+    {
+        $service = $this->createServiceWithFixtureKeyPair([
+            $this->confirmedResponse('root-kid-1'),
+            $this->confirmedResponse('root-kid-1', 'new-kid'),
+            $this->confirmedResponse('root-kid-1', 'newer-kid'),
+        ]);
+
+        $service->push();
+        self::assertSame(self::PUSH_FIELDS_WITHOUT_FORK_PROOF, array_keys($this->lastRequestBody()), 'the live key');
+
+        $service->rotateKeyPair();
+        self::assertSame(self::PUSH_FIELDS_WITHOUT_FORK_PROOF, array_keys($this->lastRequestBody()), 'a rotation');
+
+        $service->rotateKeyPair(null, true);
+        self::assertSame(self::PUSH_FIELDS_WITHOUT_FORK_PROOF, array_keys($this->lastRequestBody()), 'a relabel');
     }
 
     /**

@@ -14,7 +14,7 @@ const page = {
     contextPath: '/sites/example/contact@user-editor;language=de,en&country=at'
 };
 
-function setup({cached = [], response = [page], blocked = false, documentPath = currentPath, failure = false} = {}) {
+function setup({cached = [], response = [page], blocked = false, documentPath = currentPath, contentDimensions, failure = false} = {}) {
     const events = [];
     const queries = [];
     const destinations = [];
@@ -55,7 +55,10 @@ function setup({cached = [], response = [page], blocked = false, documentPath = 
         {get: name => name === 'i18n'
             ? {translate: (_key, fallback) => fallback}
             : {getRole: () => 'Neos.Neos:Document', getSubTypesOf: () => ['Example:Page']}},
-        {getState: () => ({cr: {nodes: {documentNode: activePath, byContextPath: Object.fromEntries(cached.map(n => [n.contextPath, n]))}}}), dispatch: event => events.push(event)},
+        {getState: () => ({cr: {
+            contentDimensions,
+            nodes: {documentNode: activePath, byContextPath: Object.fromEntries(cached.map(n => [n.contextPath, n]))}
+        }}), dispatch: event => events.push(event)},
         {listenToMessages: fn => {handler = fn;}, sendReviewResult: (...args) => forwarded.push(args)}
     );
     return {
@@ -128,11 +131,38 @@ test('all-dimension review keeps the page path without inserting the current lan
     assert.deepEqual(url.searchParams.getAll('moduleArguments[documents][]'), ['/sites/example/contact']);
 });
 
+test('opens a workspace-only context path on a site without content dimensions', async () => {
+    const documentPath = '/sites/example/contact@user-editor';
+    // Empty PHP dimension maps can reach the Neos UI as either [] or {}.
+    for (const emptyDimensions of [[], {}]) {
+        const fixture = setup({documentPath, contentDimensions: {byName: emptyDimensions, active: emptyDimensions}});
+        await fixture.clickDocuments([documentPath]);
+        assert.deepEqual(fixture.events, []);
+        assert.equal(fixture.destinations.length, 1);
+        const url = new URL(fixture.destinations[0]);
+        assert.equal(url.searchParams.get('moduleArguments[workspace][__identity]'), 'user-editor');
+        assert.deepEqual(url.searchParams.getAll('moduleArguments[documents][]'), ['/sites/example/contact']);
+    }
+});
+
+test('rejects the whole selection when a workspace-only path could include other variants', async () => {
+    for (const contentDimensions of [
+        {byName: {language: {presets: {}}}, active: {}},
+        {byName: {}, active: {language: ['de']}},
+        {active: {}},
+        undefined,
+    ]) {
+        const fixture = setup({contentDimensions});
+        await fixture.clickDocuments(['/sites/example/about', '/sites/example/contact@user-editor']);
+        assert.deepEqual(fixture.opened, []);
+        assert.equal(fixture.events[0][1], 'The review link contains an invalid page or dimension selection.');
+    }
+});
+
 test('rejects malformed lists and incomplete dimension contexts as a whole', async () => {
     for (const documents of [
         [], null, 'not-an-array', [null],
         ['/sites/example', 'https://evil.example'],
-        ['/sites/example@user-editor'],
         ['/sites/example@user-editor;'],
         ['/sites/example@user-editor;language='],
         ['/sites/example@user-editor;language=de,'],

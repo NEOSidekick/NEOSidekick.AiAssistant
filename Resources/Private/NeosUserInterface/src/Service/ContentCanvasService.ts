@@ -679,13 +679,20 @@ export class ContentCanvasService {
         if (typeof document !== 'string') {
             return null;
         }
-        const match = /^(\/sites\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)(?:@([a-z0-9-]+);(.+))?$/.exec(document);
+        const match = /^(\/sites\/[a-z0-9-]+(?:\/[a-z0-9-]+)*)(?:@([a-z0-9-]+)(?:;(.+))?)?$/.exec(document);
         if (!match) {
             return null;
         }
-        const [, path, , dimensions] = match;
-        if (dimensions === undefined) {
+        const [, path, linkWorkspace, dimensions] = match;
+        if (linkWorkspace === undefined) {
             return path;
+        }
+        if (dimensions === undefined) {
+            // Workspace Review treats a bare path as all variants. Only use it when the site has none to choose between.
+            const {byName, active} = this.store.getState()?.cr?.contentDimensions ?? {};
+            const siteHasNoDimensions = byName != null && typeof byName === 'object' &&
+                Object.keys(byName).length === 0 && Object.keys(active ?? {}).length === 0;
+            return siteHasNoDimensions ? path : null;
         }
         const names = new Set<string>();
         for (const dimension of dimensions.split('&')) {

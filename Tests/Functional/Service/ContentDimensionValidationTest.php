@@ -71,11 +71,11 @@ class ContentDimensionValidationTest extends FunctionalTestCase
             $this->createLanguageVariant($site, $mostGeneralLanguage);
         }
 
-        $englishSite = $this->getNodeByPath('/sites/endefault', 'live', $this->primaryLanguage());
-        if ($this->primaryLanguage() !== 'en') {
-            $this->createLanguageVariant($englishSite, 'en');
-        }
         if ($this->contentRepository->getVariationGraph()->getDimensionSpacePoints()->contains($this->dimensionSpacePoint('en'))) {
+            $englishSite = $this->getNodeByPath('/sites/endefault', 'live', $this->primaryLanguage());
+            if ($this->primaryLanguage() !== 'en') {
+                $this->createLanguageVariant($englishSite, 'en');
+            }
             $this->englishPageId = $this->createNode($englishSite->aggregateId, self::PAGE_NODE_TYPE, 'en', ['title' => 'English', 'uriPathSegment' => 'en-page'], 'en-page');
             $englishMainId = $this->subgraph('live', 'en')->findNodeByPath(NodeName::fromString('main'), $this->englishPageId)->aggregateId;
             $this->englishTextId = $this->createNode($englishMainId, self::TEXT_NODE_TYPE, 'en', ['text' => 'only in the English default']);

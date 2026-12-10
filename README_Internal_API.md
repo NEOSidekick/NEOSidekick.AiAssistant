@@ -1447,7 +1447,7 @@ them. Tests keep them from drifting:
 
 | Fixture | Checked by |
 |---------|------------|
-| `apply-patches-success.json`, `apply-patches-partial-failure.json`, `document-nodes.json` | `Tests/Functional/AppContract/AppContractFixturesTest.php`: the real response has the fixture's keys and JSON types |
+| `apply-patches-success.json`, `apply-patches-partial-failure.json`, `apply-patches-validation-failure.json`, `document-nodes.json` | `Tests/Functional/AppContract/AppContractFixturesTest.php`: the real response has the fixture's keys and JSON types |
 | `page-changed.json` | `src/manifest.watchPageContent.test.js` (Neos UI plugin): the message equals the fixture |
 | `content-tree-response.json` | `src/Service/contentTreeRequest.test.ts`: the message equals the fixture |
 | `review-result.json` | `src/Service/ContentCanvasService.review.test.js`: the message equals the fixture |

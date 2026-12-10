@@ -30,7 +30,8 @@ use ReflectionProperty;
  *
  * Objects whose keys are data (dimension and preset names, node properties) are not compared key
  * by key, see MAPS and FREE_OBJECTS. A list element is compared with the fixture element at the
- * same position, or with the last one.
+ * same position, or with the last one; a list the fixture shows empty must be empty, one it shows
+ * with elements must have some.
  */
 class AppContractFixturesTest extends FunctionalTestCase
 {
@@ -107,6 +108,18 @@ class AppContractFixturesTest extends FunctionalTestCase
         $this->assertMatchesFixture('apply-patches-partial-failure', $result);
     }
 
+    #[Test]
+    public function aBatchRefusedBeforeExecutionHasTheShapeOfItsFixture(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'updateNode', 'nodeId' => $this->textIdentifier, 'properties' => ['text' => '<p>Our people</p>']],
+            ['operation' => 'updateNode', 'nodeId' => '00000000-0000-4000-8000-000000000000', 'properties' => ['text' => 'missing']],
+        ]);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertMatchesFixture('apply-patches-validation-failure', $result);
+    }
+
     /**
      * The site and "about" are published, "team" exists only in the user workspace.
      */
@@ -171,6 +184,7 @@ class AppContractFixturesTest extends FunctionalTestCase
         $this->assertIsArray($actual, $label);
         if (array_is_list($fixture) && $fixture !== []) {
             $this->assertTrue(array_is_list($actual), $label);
+            $this->assertNotEmpty($actual, $label . ' (the fixture shows elements)');
             foreach ($actual as $index => $element) {
                 $this->assertShape($fixture[min($index, count($fixture) - 1)], $element, $this->childPath($path, (string)$index), $context);
             }

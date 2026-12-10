@@ -13,11 +13,15 @@ use Neos\Flow\Package\PackageManager;
 use Neos\Flow\Persistence\Doctrine\PersistenceManager;
 use Neos\Flow\Security\Authorization\PrivilegeManagerInterface;
 use Neos\Flow\Security\Cryptography\HashService;
+use Neos\Neos\Domain\Model\Domain;
 use Neos\Neos\Domain\Repository\DomainRepository;
 use Neos\Neos\Domain\Repository\SiteRepository;
 use Neos\Neos\Service\UserService;
 use NEOSidekick\AiAssistant\Service\ContentDimensionResolver;
 use NEOSidekick\AiAssistant\Service\SiteService;
+use NEOSidekick\AiAssistant\Service\AgentInstallHostCollector;
+use NEOSidekick\AiAssistant\Service\AgentKeyPairService;
+use Throwable;
 
 class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
 {
@@ -74,6 +78,18 @@ class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
      * @var BaseUriProvider
      */
     protected $baseUriProvider;
+
+    /**
+     * @Flow\Inject
+     * @var AgentInstallHostCollector
+     */
+    protected $agentInstallHostCollector;
+
+    /**
+     * @Flow\Inject
+     * @var AgentKeyPairService
+     */
+    protected $agentKeyPairService;
 
     /**
      * @Flow\InjectConfiguration(path="languageDimensionName")
@@ -232,6 +248,96 @@ class NEOSidekickInternalHelper implements ProtectedContextAwareInterface
             $currentSite = $this->siteRepository->findFirstOnline();
         }
         return $currentSite ? $currentSite->getName() : '';
+    }
+
+    /**
+     * The node name of the site that owns the address this request is served on, empty when
+     * that cannot be told. NEOSidekick finds a website's settings by it, so it must never name
+     * a site of another address.
+     *
+     * One guard covers everything: the host of {@see domain()} must be the real request host,
+     * a leading `www.` aside. It fails when the embed's `domain` is a Domain record that only
+     * suffix-matches the request host, or a configured base URI on another host - a copy at
+     * `staging.example.com` therefore never claims the site of `example.com`.
+     *
+     * Behind the guard it is the site of the active Domain record with the request host - the
+     * records are compared here, because DomainRepository::findByHost() and findOneByHost()
+     * match by suffix -, else the only online site when no record has that host. A record with
+     * the exact host wins over one that differs by `www.`; records naming several sites answer
+     * nothing.
+     *
+     * Evaluated on every Neos UI load, so it never throws.
+     */
+    public function addressSite(): string
+    {
+        try {
+            $requestOrigin = $this->agentInstallHostCollector->resolveRequestOrigin();
+            $requestHost = $requestOrigin === null ? null : AgentInstallHostCollector::hostOf($requestOrigin);
+            if ($requestHost === null) {
+                return '';
+            }
+            $domainHost = AgentInstallHostCollector::hostOf($this->domain());
+            if ($domainHost === null || self::withoutLeadingWww($domainHost) !== self::withoutLeadingWww($requestHost)) {
+                return '';
+            }
+
+            $siteNodeNames = $this->siteNodeNamesOfDomainRecordsWithHost($requestHost);
+            if ($siteNodeNames !== []) {
+                return count($siteNodeNames) === 1 ? $siteNodeNames[0] : '';
+            }
+
+            $onlineSites = $this->siteRepository->findOnline()->toArray();
+
+            return count($onlineSites) === 1 ? (string)$onlineSites[0]->getNodeName() : '';
+        } catch (Throwable $throwable) {
+            return '';
+        }
+    }
+
+    /**
+     * The sites of the active Domain records with exactly the given host; without one, of
+     * those whose host differs from it only by a leading `www.`.
+     *
+     * @return array<int, string> Distinct site node names
+     */
+    private function siteNodeNamesOfDomainRecordsWithHost(string $host): array
+    {
+        $exactMatches = [];
+        $wwwMatches = [];
+        foreach ($this->domainRepository->findAll()->toArray() as $domain) {
+            if (!$domain instanceof Domain || !$domain->getActive() || $domain->getSite() === null) {
+                continue;
+            }
+            $recordHost = strtolower(trim((string)$domain->getHostname()));
+            $siteNodeName = (string)$domain->getSite()->getNodeName();
+            if ($recordHost === $host) {
+                $exactMatches[$siteNodeName] = $siteNodeName;
+            } elseif (self::withoutLeadingWww($recordHost) === self::withoutLeadingWww($host)) {
+                $wwwMatches[$siteNodeName] = $siteNodeName;
+            }
+        }
+
+        return array_values($exactMatches !== [] ? $exactMatches : $wwwMatches);
+    }
+
+    private static function withoutLeadingWww(string $host): string
+    {
+        return str_starts_with($host, 'www.') ? substr($host, 4) : $host;
+    }
+
+    /**
+     * The key id of this installation's live signing key, empty without a usable keypair or
+     * when the key cannot be read. NEOSidekick maps it to the installation; it is public and
+     * proves nothing. Evaluated on every Neos UI load, so it never throws and never creates a
+     * key.
+     */
+    public function installKeyId(): string
+    {
+        try {
+            return $this->agentKeyPairService->getKeyId();
+        } catch (Throwable $throwable) {
+            return '';
+        }
     }
 
     public function referrer(): ?string

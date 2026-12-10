@@ -18,6 +18,8 @@ document.addEventListener('DOMContentLoaded', async() => {
         defaultLanguage: string,
         userInterfaceLanguage: string,
         domain: string,
+        addressSite?: string,
+        installKeyId?: string,
         contentDimensions: {
             [dimensionName: string]: {
                 label: string,
@@ -63,7 +65,14 @@ document.addEventListener('DOMContentLoaded', async() => {
     }
 
     const sidekickApiService = SidekickApiService.getInstance()
-    sidekickApiService.configure(frontendConfiguration.apiDomain, frontendConfiguration.apiKey, frontendConfiguration.userInterfaceLanguage)
+    sidekickApiService.configure(
+        frontendConfiguration.apiDomain,
+        frontendConfiguration.apiKey,
+        frontendConfiguration.userInterfaceLanguage,
+        frontendConfiguration.domain,
+        frontendConfiguration.addressSite ?? '',
+        frontendConfiguration.installKeyId ?? ''
+    )
 
     root.render(
         <RootView

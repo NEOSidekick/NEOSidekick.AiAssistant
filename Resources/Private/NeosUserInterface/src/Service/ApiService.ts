@@ -1,16 +1,49 @@
 import AiAssistantError from "../AiAssistantError";
 import {SidekickFrontendConfiguration} from "../interfaces";
-export const createApiService = (configuration: SidekickFrontendConfiguration): ApiService => {
-    return new ApiService(configuration.apiDomain, configuration.apiKey);
+
+export interface WebsiteOfModuleCall {
+    domain: string;
+    kid?: string;
+    site?: string;
+}
+
+/**
+ * The `website` a module call names, so NEOSidekick reads the settings of the same website as
+ * the assistant: always the `domain` the assistant frame gets, and the installation's key id
+ * with the edited site once the plugin knows which site owns the served address. Without that,
+ * a key or an edited site, NEOSidekick finds the website by `domain` alone, as before.
+ *
+ * @param siteNodeName Node name of the site the editor currently works on, empty when unknown.
+ */
+export const websiteOfModuleCall = (
+    configuration: Pick<SidekickFrontendConfiguration, 'domain' | 'addressSite' | 'installKeyId'>,
+    siteNodeName: string
+): WebsiteOfModuleCall => {
+    const website: WebsiteOfModuleCall = {domain: configuration.domain};
+    if (configuration.addressSite && configuration.installKeyId && siteNodeName) {
+        website.kid = configuration.installKeyId;
+        website.site = siteNodeName;
+    }
+
+    return website;
+};
+
+/**
+ * @param getSiteNodeName Node name of the site the editor currently works on, empty when unknown.
+ */
+export const createApiService = (configuration: SidekickFrontendConfiguration, getSiteNodeName: () => string): ApiService => {
+    return new ApiService(configuration.apiDomain, configuration.apiKey, () => websiteOfModuleCall(configuration, getSiteNodeName()));
 }
 
 export class ApiService {
     private readonly apiDomain: string = ''
     private readonly apiKey: string = ''
+    private readonly getWebsite: () => WebsiteOfModuleCall
 
-    constructor(apiDomain: string, apiKey: string) {
+    constructor(apiDomain: string, apiKey: string, getWebsite: () => WebsiteOfModuleCall) {
         this.apiDomain = apiDomain
         this.apiKey = apiKey
+        this.getWebsite = getWebsite
     }
 
     hasApiKey = () => {
@@ -24,6 +57,7 @@ export class ApiService {
                 module,
                 platform: 'neos',
                 user_input,
+                website: this.getWebsite(),
             })
         })
 

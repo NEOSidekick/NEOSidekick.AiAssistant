@@ -16,6 +16,7 @@ export class SidekickApiService {
     private apiDomain: string = ''
     private apiKey: string = ''
     private interfaceLanguage: string = 'en';
+    private website: {domain: string, kid?: string, site?: string} = {domain: ''};
     private fetchGenerateQueue: fetchGenerateQueueItem[] = [];
 
     constructor() {
@@ -29,10 +30,21 @@ export class SidekickApiService {
         return SidekickApiService.instance
     }
 
-    public configure = (apiDomain: string, apiKey: string, interfaceLanguage: string) => {
+    /**
+     * @param domain The address of this website, as the assistant and the settings page get it.
+     * @param addressSite Node name of the site that owns that address, empty when the plugin cannot tell.
+     * @param installKeyId Key id of this installation's signing key, empty without a usable keypair.
+     */
+    public configure = (apiDomain: string, apiKey: string, interfaceLanguage: string, domain: string, addressSite: string = '', installKeyId: string = '') => {
         this.apiDomain = apiDomain
         this.apiKey = apiKey
         this.interfaceLanguage = interfaceLanguage
+        // The website whose settings a module call reads. A backend module has no edited site,
+        // so it names the site that owns the address; without one, or without a key, NEOSidekick
+        // finds the website by its address alone, as before.
+        this.website = addressSite && installKeyId
+            ? {domain, kid: installKeyId, site: addressSite}
+            : {domain}
     }
 
     hasApiKey = () => {
@@ -94,7 +106,8 @@ export class SidekickApiService {
             body: JSON.stringify({
                 module,
                 platform: "neos",
-                user_input
+                user_input,
+                website: this.website
             })
         });
 

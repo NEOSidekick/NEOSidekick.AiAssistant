@@ -28,7 +28,9 @@ use Neos\Flow\Security\AccountRepository;
 use Neos\Flow\Security\Policy\PolicyService;
 use Neos\Flow\Tests\FunctionalTestCase;
 use Neos\Fusion\View\FusionView;
+use Neos\Neos\Domain\Model\Site;
 use Neos\Neos\Domain\Model\User;
+use Neos\Neos\Domain\Repository\SiteRepository;
 use Neos\Party\Domain\Model\PersonName;
 use Neos\Party\Domain\Repository\PartyRepository;
 use Neos\Party\Domain\Service\PartyService;
@@ -150,6 +152,24 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
         $withoutToken = $this->renderConfigurationModule(false, null);
 
         self::assertStringNotContainsString('embedToken', $withoutToken);
+    }
+
+    /**
+     * The settings page finds the website by the site that owns this address. An empty value is
+     * sent too: its absence is how NEOSidekick recognises a plugin that predates the parameter.
+     */
+     #[Test]
+    public function theSettingsIframeAlwaysNamesTheSiteOfTheAddressAlsoWhenThereIsNone(): void
+    {
+        self::assertStringContainsString('&amp;stay-in-settings=true&amp;addressSite=&amp;embedToken=token', $this->renderConfigurationModule(true, 'token'));
+
+        $site = new Site('only-site');
+        $site->setSiteResourcesPackageKey('NEOSidekick.AiAssistant');
+        $site->setState(Site::STATE_ONLINE);
+        $this->objectManager->get(SiteRepository::class)->add($site);
+        $this->persistenceManager->persistAll();
+
+        self::assertStringContainsString('&amp;addressSite=only-site&amp;embedToken=token', $this->renderConfigurationModule(true, 'token'));
     }
 
     /**

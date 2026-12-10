@@ -1,0 +1,16 @@
+{
+  "success": false,
+  "dryRun": false,
+  "error": {
+    "message": "Node with identifier \"00000000-0000-4000-8000-000000000000\" does not exist. Use the id of an existing node, or \"$<ref>\" to address a node created by an earlier createNode patch of this batch.",
+    "patchIndex": 1,
+    "operation": "updateNode",
+    "nodeId": "00000000-0000-4000-8000-000000000000",
+    "ref": null
+  },
+  "rollbackPerformed": false,
+  "appliedPatchCount": 0,
+  "results": [],
+  "documentNodeIds": [],
+  "executionStarted": false
+}

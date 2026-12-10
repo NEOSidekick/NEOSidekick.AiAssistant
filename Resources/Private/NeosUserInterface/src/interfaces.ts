@@ -11,6 +11,16 @@ export interface SidekickFrontendConfiguration {
     pluginVersion?: string;
     siteName: string;
     domain: string;
+    /**
+     * Node name of the site that owns the address the Neos backend is served on. Empty when the
+     * plugin cannot tell; NEOSidekick then finds the website settings by `domain` alone.
+     */
+    addressSite?: string;
+    /**
+     * Key id of this installation's signing key, which NEOSidekick maps to the installation.
+     * Empty without a usable keypair.
+     */
+    installKeyId?: string;
     referrer: string;
     defaultLanguage: string;
     /**

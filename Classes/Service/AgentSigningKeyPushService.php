@@ -23,10 +23,11 @@ use Throwable;
  * Pushes this installation's public signing key to the NEOSidekick backend.
  *
  * An unchained push enrolls a new installation; a push carrying a chain signature
- * ({@see signRotationChain}) rotates an existing one's key. A regenerated key waits as a pending
- * pair and is promoted only once the backend registered it, so a lost answer converges instead of
- * starting a new lineage. Every failure path is caught, logged and reported through
- * {@see AgentSigningKeyPushResult} so the caller is never broken.
+ * ({@see signRotationChain}) rotates an existing one's key. The administrator's re-enrolment of a
+ * copy is unchained and names the installation it was copied from ({@see buildForkProof}). A
+ * regenerated key waits as a pending pair and is promoted only once the backend registered it,
+ * so a lost answer converges instead of starting a new lineage. Every failure path is caught,
+ * logged and reported through {@see AgentSigningKeyPushResult} so the caller is never broken.
  *
  * @Flow\Scope("singleton")
  */
@@ -411,8 +412,11 @@ class AgentSigningKeyPushService
      * @param bool $allowReenrolment Announce the pending key unchained - whether or not the live
      *                               pair could vouch for it - which enrols this installation anew.
      *                               The chain is computed either way, so a storage failure while
-     *                               chaining still aborts before any transmit. Only an
-     *                               administrator who asked for it may set this.
+     *                               chaining still aborts before any transmit. A live pair that
+     *                               could have vouched signs the fork proof instead
+     *                               ({@see buildForkProof}), on this push only: the flag is not
+     *                               stored, so a retry of the same pending pair carries none.
+     *                               Only an administrator who asked for it may set this.
      * @param bool $resendPendingAfterRecovery Re-send the pending key in the same call once the
      *                                         live key was announced (rotation, `agentkey:push`);
      *                                         never on the unattended path
@@ -431,9 +435,12 @@ class AgentSigningKeyPushService
         $relabel = $this->agentKeyPairService->isPendingRelabel();
         $chainKid = null;
         $chainSignature = null;
+        $livePrivateKeyPem = null;
+        $forkProof = [];
         try {
             $chainKid = $this->agentKeyPairService->getKeyId();
-            $chainSignature = self::signRotationChain($pendingPublicKeyPem, $this->agentKeyPairService->getPrivateKeyPem());
+            $livePrivateKeyPem = $this->agentKeyPairService->getPrivateKeyPem();
+            $chainSignature = self::signRotationChain($pendingPublicKeyPem, $livePrivateKeyPem);
         } catch (AgentSigningKeyStorageException $exception) {
             throw $exception;
         } catch (RuntimeException $exception) {
@@ -447,12 +454,13 @@ class AgentSigningKeyPushService
             $chainKid = null;
         } elseif ($allowReenrolment) {
             $this->logPushFailure('was not chained: re-enrolment requested by the administrator, announced unchained, so the pending key enrolls a new installation', $chainKid);
+            $forkProof = $this->buildForkProof($pendingKeyId, (string)$chainKid, (string)$livePrivateKeyPem);
             $chainKid = null;
             $chainSignature = null;
         }
 
         $previousInstallRootKid = $this->getRecordedInstallRootKid();
-        $result = $this->transmit($pendingPublicKeyPem, $pendingPrivateKeyPem, $chainKid, $chainSignature, $domainOverride, $relabel, $timeoutSeconds);
+        $result = $this->transmit($pendingPublicKeyPem, $pendingPrivateKeyPem, $chainKid, $chainSignature, $domainOverride, $relabel, $timeoutSeconds, $forkProof);
         if ($chainKid !== null && !$result->successful && $result->rejectionReason === self::REJECTION_REASON_CHAIN_UNVERIFIABLE) {
             $this->logPushFailure(
                 'was refused as chain_unverifiable: announcing the live key unchained'
@@ -498,9 +506,13 @@ class AgentSigningKeyPushService
      *
      * @param string $privateKeyPem The private half of the PUSHED key, which signs the host set
      *                              ({@see buildHostAttestation}); on a rotation the pending pair's
+     * @param array{fork_kid?: string, fork_signed_at?: int, fork_signature?: string} $forkProof
+     *                              See {@see buildForkProof}; empty on every push but the
+     *                              administrator's re-enrolment, which keeps the payload
+     *                              byte-identical to an older plugin's
      * @throws Throwable On transport failure; the caller's catch-all reports it
      */
-    private function transmit(string $publicKeyPem, string $privateKeyPem, ?string $chainKid, ?string $chainSignature, ?string $domainOverride, bool $relabel, int $timeoutSeconds): AgentSigningKeyPushResult
+    private function transmit(string $publicKeyPem, string $privateKeyPem, ?string $chainKid, ?string $chainSignature, ?string $domainOverride, bool $relabel, int $timeoutSeconds, array $forkProof = []): AgentSigningKeyPushResult
     {
         $target = $this->getTarget();
         if ($target === null) {
@@ -531,7 +543,7 @@ class AgentSigningKeyPushService
             'chain_kid' => $chainKid,
             'chain_signature' => $chainSignature,
             'relabel' => $relabel,
-        ], $this->buildHostAttestation($keyId, $domain, $privateKeyPem));
+        ], $this->buildHostAttestation($keyId, $domain, $privateKeyPem), $forkProof);
 
         $headers = ['Content-Type' => 'application/json'];
         if ($this->apiKey !== '') {
@@ -719,6 +731,47 @@ class AgentSigningKeyPushService
     }
 
     /**
+     * Tells NEOSidekick which installation this one was copied from, for the administrator's
+     * "this is a copy" re-enrolment: `fork_kid`, `fork_signed_at` and `fork_signature`. The live
+     * key - the original's, which a copied database still holds until the new key replaces it -
+     * signs the canonical fork string ({@see canonicalForkString}), dated now, so NEOSidekick
+     * lets the copy start from the original's website settings.
+     *
+     * Empty when it cannot be signed: the proof must never fail the re-enrolment, which then
+     * simply starts without the original's settings.
+     *
+     * @return array{fork_kid?: string, fork_signed_at?: int, fork_signature?: string}
+     */
+    private function buildForkProof(string $newKeyId, string $forkKeyId, string $forkPrivateKeyPem): array
+    {
+        $signedAt = time();
+        $signature = self::signWithPrivateKey(self::canonicalForkString($newKeyId, $forkKeyId, $signedAt), $forkPrivateKeyPem);
+        if ($signature === null) {
+            $this->logPushFailure('sends no fork proof: it could not be signed with the live key', $newKeyId);
+
+            return [];
+        }
+
+        return [
+            'fork_kid' => $forkKeyId,
+            'fork_signed_at' => $signedAt,
+            'fork_signature' => $signature,
+        ];
+    }
+
+    /**
+     * The string both sides sign and verify for the fork proof, version `neosidekick-fork-v1`:
+     * the marker, the kid of the new key, the kid of the key the installation was copied with
+     * and the signing time, each "\n"-terminated. The marker keeps the proof apart from the
+     * chain signature (the bare public key PEM) and from the host set, so it can never be
+     * replayed as either.
+     */
+    public static function canonicalForkString(string $newKeyId, string $forkKeyId, int $signedAt): string
+    {
+        return "neosidekick-fork-v1\n" . trim($newKeyId) . "\n" . trim($forkKeyId) . "\n" . $signedAt . "\n";
+    }
+
+    /**
      * Proves possession of the key the backend currently trusts - the difference between rotating
      * this installation's key and enrolling as a separate installation. The subject is signed
      * *trimmed*, the only form both sides agree on.
@@ -752,8 +805,9 @@ class AgentSigningKeyPushService
     }
 
     /**
-     * RS256 over the subject - the canonical host string ({@see canonicalHostString}) or the
-     * rotation chain subject - base64 encoded.
+     * RS256 over the subject - the canonical host string ({@see canonicalHostString}), the
+     * canonical fork string ({@see canonicalForkString}) or the rotation chain subject - base64
+     * encoded.
      *
      * @return string|null The base64 signature, or null when the key is unusable
      */

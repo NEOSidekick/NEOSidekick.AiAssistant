@@ -1,7 +1,7 @@
 # [NEOSidekick - Write, edit and optimize Neos pages with AI](https://neosidekick.com/)
 
-*AI agents in Neos, with workspaces, content dimension, permissions and review built in. 
-Work with [Neos 8](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/3.x) and [Neos 9](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/4.x), and popular packages like Zebra and LostInTranslatinon.*
+*AI agents in Neos, with workspaces, content dimensions, permissions and review built in. 
+Work with [Neos 8](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/3.x) and [Neos 9](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/4.x), and popular packages like Zebra and LostInTranslation.*
 
 Describe the page you need. NEOSidekick drafts it in your Neos workspace, finds a photo in your
 media library and writes the SEO title. Then you open Workspace Review, see what changed and

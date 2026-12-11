@@ -1,14 +1,183 @@
-# [NEOSidekick](https://neosidekick.com/) - Your Personal Writing Assistant for Neos
+# [NEOSidekick - Write, edit and optimize Neos pages with AI](https://neosidekick.com/)
 
-Create content drafts faster, brainstorm new ideas, and turn thoughts into brilliant text. 
-Based on the latest findings in artificial intelligence.
+*AI agents in Neos, with workspaces, content dimensions, permissions and review built in. 
+Work with [Neos 8](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/3.x) and [Neos 9](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/4.x), and popular packages like Zebra and LostInTranslation.*
+
+Describe the page you need. NEOSidekick drafts it in your Neos workspace, finds a photo in your
+media library and writes the SEO title. Then you open Workspace Review, see what changed and
+choose what goes live.
+
+![The NEOSidekick agent adds a heading and introduction directly to a page in the Neos editor.](https://neosidekick.com/_Resources/Persistent/6/c/8/0/6c80402d92cfc6800f41b7b6eaa6064b16c4b2c0/NEOSidekick%20Redaktionssystem-Agent-Teaser.gif)
+
+*Watch the agent add content directly to a page in Neos.* [Watch the full demo in German](https://www.youtube.com/watch?v=w-yGlYy26y0)
+
+## Contents
+
+- [Features](#features)
+  - [Create and edit content directly in Neos 9](#create-and-edit-content-directly-in-neos-9)
+  - [Pick up a conversation and choose a model](#pick-up-a-conversation-and-choose-a-model)
+  - [Review the draft before it goes live](#review-the-draft-before-it-goes-live)
+  - [Work across content dimensions](#work-across-content-dimensions)
+  - [Make room for a longer draft](#make-room-for-a-longer-draft)
+  - [Connect ChatGPT, Claude and other AI apps to your Neos site](#connect-chatgpt-claude-and-other-ai-apps-to-your-neos-site)
+  - [ImageAltTextEditor and ImageTitleEditor](#imagealttexteditor-and-imagetitleeditor)
+  - [Image Description Generator](#image-description-generator)
+  - [SEO Title and Meta Description Generator](#seo-title-and-meta-description-generator)
+  - [SEO Image Alternative Text Generator](#seo-image-alternative-text-generator)
+- [Installation](#installation)
+  - [Neos compatibility](#neos-compatibility)
+  - [Upgrading to 4.1](#upgrading-to-41)
+- [Configuration](#configuration)
+  - [API Key](#api-key)
+  - [Content Language](#content-language)
+  - [Content repository](#content-repository)
+  - [Permissions](#permissions)
+  - [Multi-site installations](#multi-site-installations)
+  - [Key management (signing key of this installation)](#key-management-signing-key-of-this-installation)
+  - [Reverse proxy / headless setups (Zebra, Next.js)](#reverse-proxy--headless-setups-zebra-nextjs)
+  - [Page-specific AI briefings](#page-specific-ai-briefings)
+- [License](#license)
+
+## Features
+
+### Create and edit content directly in Neos 9
+
+The agent reads the current page and its structure, searches the site and inspects existing
+content before it changes anything. It can create, edit, move or delete pages and content
+elements the way the Neos UI does, and it writes SEO titles and meta descriptions directly. It
+finds images and files in the Neos media library or imports media from a URL. A signed,
+time-limited preview lets it check how a draft renders.
+
+The agent addresses pages and content elements by their Neos 9 node addresses, so links in the
+chat keep working after a page was moved. They take you straight to a page or content element,
+even one under a collapsed branch of the page tree, in the current workspace and content
+dimensions.
+
+The **Generate** button in the rich text toolbar writes its result straight into the text.
+
+### Pick up a conversation and choose a model
+
+Chat threads are saved, so you can return to earlier work. Attach images, text files or PDFs, or
+ask the agent to search the web for current information. Tool-call previews show what the agent
+is doing. You can copy a response, edit a message, regenerate an answer or follow a suggested
+next step.
+
+Choose a model to suit the task: Claude Sonnet and Claude Haiku, or models of the GPT, Gemini,
+Kimi, Mistral and Grok families.
+
+![NEOSidekick beside an example Open Day page, with a sample prompt to revise the introduction and prepare a French version.](https://github.com/user-attachments/assets/30b60297-f580-45a3-a1eb-cce385baa9bc)
+
+### Review the draft before it goes live
+
+The agent saves its changes in your personal workspace and never publishes. It stays within your
+Neos editor permissions for moving, deleting, hiding or creating variants; a change you may not
+make is refused before anything is written. It can save a page, its text and its images in one
+batch. Neos 9 has no transactions, so if a batch fails after it started writing, the answer
+names the pages that were already changed. After an agent edit, only the changed page reloads
+and the document tree refreshes without losing your selection.
+
+Open **Workspace Review** from the chat to see all pending edits for the selected pages and
+content dimension variants. Check what changed, then publish or discard single edits or a
+selection. The result is reported back to the matching action in the chat.
+
+![Workspace Review highlights changes to text, links, formatting, and the order of content elements.](https://github.com/user-attachments/assets/22a2b9fe-2202-495f-a645-34f86a7cc2e8)
+
+### Work across content dimensions
+
+Open a page variant for another content dimension preset from the chat and keep the conversation
+open while you switch. The agent can create a linked variant and start with a blank page or copy
+the source content. Every agent call checks which content dimensions the site supports, and
+changes that would touch another dimension are refused. The assistant knows the default preset
+and the fallback chains of your dimensions.
+
+The SEO batch modules send the resolved URL of each page to the generators and write in the
+language of the selected preset.
+
+### Make room for a longer draft
+
+Drag the sidebar edge to widen the chat. It snaps to several widths, including half the window;
+drag farther for full screen or pull it back to collapse it. The width is kept across reloads, a
+double-click resets it, and the edge can also be moved with the keyboard. Neos dialogs stay
+usable beside the open sidebar.
+
+![The chat sidebar expands from a narrow column to half the Neos window.](https://github.com/user-attachments/assets/f3f7d62e-347a-402e-b91d-091e0b7bf409)
+
+### Connect ChatGPT, Claude and other AI apps to your Neos site
+
+Open **Connect AI apps** in the NEOSidekick settings of your site. The setup guide gives you the
+address to add to ChatGPT, Claude, Grok or any other app that supports the Model Context Protocol
+(MCP). Sign in to Neos and approve the connection; then ask the app to find content or draft a
+page in your Neos workspace, and review and publish the changes in Neos. Like the built-in chat,
+connected apps can only prepare changes in your personal workspace and cannot publish.
+
+**Connected apps** lists the apps you authorized and lets you disconnect each one. The consent
+dialog shows which app requests access and where it returns to. A connection acts with the
+permissions of the Neos account that granted it. Authorization expires after 30 days without use
+or after 90 days in total; logging out of Neos, changing the password or authorizing again
+revokes the previous grant.
+
+### ImageAltTextEditor and ImageTitleEditor
+
+With a few simple YAML configurations, you can configure NodeType properties for image alternative text and image titles. In addition to AI generation, it also offers the option to configure classic fallbacks:
+
+- If no text is set, use the title or description of the asset
+- If that is not set, use the file name
+
+This allows you to easily implement the same behavior in the editor and frontend. And my personal favorite: every time the image changes or is set, it automatically generates new text.
+
+![Image-AltText-Editor.gif](docs%2FImage-AltText-Editor.gif)
+
+[Read the docs](https://neosidekick.com/en/developer-guide/image-description-generator)
+
+### Image Description Generator
+
+With this tool, you can create image descriptions for the media browser and save them in the title or description field of the media asses. These help you better search for images in the media browser
+and can be used as fallback alternative text for an image. They are optimized as image alternative texts for SEO and accessibility.
+
+[Read the tutorial](https://neosidekick.com/en/product/features/image-description-generator) on how create dozens of image descriptions in no time, and use them as image fallback alternative texts.
+
+![Alternate-Image-Text-Generator.png](docs%2FAlternate-Image-Text-Generator.png)
+
+### SEO Title and Meta Description Generator
+
+We have designed a two-step process to help you create great SEO titles and meta descriptions, that are both search engine friendly and engaging for your readers.
+We designed a special backend module just to ease the to make it fast and efficient.
+
+In the first step, we look at the pages and suggest a likely focus keyword for this page.
+
+![Focus-Keyword-Generator.gif](docs%2FFocus-Keyword-Generator.gif)
+
+Next we create SEO titles and meta description optimized for the given focus keyword.
+
+![SEO-Title-and-Meta-Description-Generator.gif](docs%2FSEO-Title-and-Meta-Description-Generator.gif)
+
+### SEO Image Alternative Text Generator
+
+Images boost user engagement, but search engines can't interpret visuals—they rely on alt text. 
+
+The [Image Description Generator](#image-description-generator) helps you create effective descriptions for your media. This improves the searchability of extensive media libraries and by serving as a [fallback alternative text for images](https://neosidekick.com/en/product/features/image-description-generator) it makes your site more accessible. To craft SEO-optimized alt texts, it's crucial to understand the page content and context. The same image can need different descriptions depending on how it's used. Since Neos NodeTypes do not automatically link image attributes to alt text properties, you must [configure these details for NEOSidekick in YAML](https://neosidekick.com/produkt/features/property-text-generieren#alt-tags). After this setup, you can generate SEO-friendly alt texts directly in the Neos content editor. Here, you can also systematically apply these alt texts on bulk.
+
+NEOSidekick can identify the most relevant pages for you and provide suggestions for each image title and alternative text of these pages.
+
+![SEO-Image-Alternative-Text-Generator.gif](docs%2FSEO-Image-Alternative-Text-Generator.gif)
 
 ## Installation
 
-`NEOSidekick.AiAssistant` is available via Packagist. Add the version matching your Neos version (see the compatibility table below) to the require section of the composer.json — e.g. `"neosidekick/ai-assistant": "^4.0"` for Neos 9 — or run:
+`NEOSidekick.AiAssistant` is available via Packagist. The `4.x` line is for Neos 9.0 and 9.1 and
+requires PHP `^8.3`, Neos SEO `^4.2`,
+[Workspace Review](https://github.com/NEOSidekick/NEOSidekick.WorkspaceReview) `^2.4.0` and
+Flowpack NodeTemplates `^3.0`. Run:
 
 ```bash
-composer require neosidekick/ai-assistant
+composer require neosidekick/ai-assistant:"^4.1" -W
+```
+
+Then run the database migrations, which add storage for this installation's
+[signing key](#key-management-signing-key-of-this-installation) and the renewable authorizations
+of connected apps (MySQL, MariaDB and PostgreSQL):
+
+```bash
+./flow doctrine:migrate
 ```
 
 We use semantic versioning, so every breaking change will increase the major version number.
@@ -21,36 +190,27 @@ We use semantic versioning, so every breaking change will increase the major ver
 | 3.x            | 8.3/8.4 |
 | 4.x            | 9.0/9.1 |
 
-No configuration beyond this README is needed on Neos 9 — the plugin adapts to your
-content dimensions and site configuration automatically. Two Neos-9-specific notes:
+Sites on Neos 8.3 or 8.4 stay on the [`3.x` line](https://github.com/NEOSidekick/NEOSidekick.AiAssistant/tree/3.x).
 
-- **Content repository**: the plugin operates on a single content repository, `default`
-  by default. If your document nodes live in a different one, set:
+### Upgrading to 4.1
 
-  ```yaml
-  NEOSidekick:
-    AiAssistant:
-      contentRepositoryId: 'default'
-  ```
-
-- **Upgrading a Neos 8.3 site**: per-dimension-value options like Sitegeist.LostInTranslation's
-  `translationStrategy` must move with your dimension configuration into the content
-  repository registry, e.g.:
-
-  ```yaml
-  Neos:
-    ContentRepositoryRegistry:
-      contentRepositories:
-        default:
-          contentDimensions:
-            language:
-              values:
-                en:
-                  options:
-                    translationStrategy: 'sync'
-  ```
+- **No language dimension?** Set [`defaultLanguage`](#content-language) to your content's
+  language *before* upgrading. It defaults to English.
+- **Coming from Neos 8?** Move per-dimension-value options such as Sitegeist.LostInTranslation's
+  `translationStrategy` with your dimension configuration into the content repository registry
+  (see [Content repository](#content-repository)).
+- **Headless or reverse-proxy setup?** Forward `/neosidekick/` to Neos and make the public host
+  known (see [Reverse proxy / headless setups](#reverse-proxy--headless-setups-zebra-nextjs)).
+- **Tone of voice:** the "Change tone" control and the writing style setting per website are
+  gone, and the `writingStyle` NodeType option is deprecated. Describe the tone in your prompt or
+  in `customPrompt`.
+- **"AI" button removed:** the "AI" button and its "Edit with AI" modal are gone
+  (see [below](#removed-the-ai-button-and-the-edit-with-ai-modal)).
 
 ## Configuration
+
+No configuration beyond this README is needed on Neos 9: the plugin adapts to your content
+dimensions and site configuration automatically.
 
 ### API Key
 
@@ -107,6 +267,34 @@ Supported languages are:
 * Spanish (Mexico) `es_MX`
 * Spanish (Argentina) `es_AR`
 
+### Content repository
+
+The plugin operates on a single content repository, `default` by default. If your document nodes
+live in a different one, set:
+
+```yaml
+NEOSidekick:
+  AiAssistant:
+    contentRepositoryId: 'default'
+```
+
+When you upgrade a site from Neos 8, per-dimension-value options like Sitegeist.LostInTranslation's
+`translationStrategy` must move with your dimension configuration into the content repository
+registry, e.g.:
+
+```yaml
+Neos:
+  ContentRepositoryRegistry:
+    contentRepositories:
+      default:
+        contentDimensions:
+          language:
+            values:
+              en:
+                options:
+                  translationStrategy: 'sync'
+```
+
 ### Permissions
 
 By default, every editor can use the assistant.
@@ -135,6 +323,14 @@ roles:
 
 Of course, you can also define the privilege for any
 other role that you are using for example `Neos.Neos:Administrator`.
+
+Within the assistant, the agent and connected AI apps act with the Neos permissions of the editor
+who uses them. The privilege target `NEOSidekick.AiAssistant:ManageSigningKey` grants access to
+the [Key management](#key-management-signing-key-of-this-installation) module and is given to
+administrators by default.
+
+The Agent API the assistant works through is documented in the
+[Internal API reference](README_Internal_API.md).
 
 ### Multi-site installations
 
@@ -220,50 +416,6 @@ The argument `writingStyle` (for example `writingStyle: 'tech_advocate'`) still 
 #### Removed: the "AI" button and the "Edit with AI" modal
 
 4.x no longer has the "AI" button in the node toolbar and in the rich text toolbar, nor the "Edit with AI" modal it opened. Editors ask the assistant in the sidebar instead. You can remove the editor option `sidekickModifyButton` from your node types and the setting `NEOSidekick.AiAssistant.modifyTextModal` from your configuration; the settings schema no longer knows it.
-
-### ImageAltTextEditor and ImageTitleEditor
-
-With a few simple YAML configurations, you can configure NodeType properties for image alternative text and image titles. In addition to AI generation, it also offers the option to configure classic fallbacks:
-- If no text is set, use the title or description of the asset
-- If that is not set, use the file name
-
-This allows you to easily implement the same behavior in the editor and frontend. And my personal favorite: every time the image changes or is set, it automatically generates new text.
-
-![Image-AltText-Editor.gif](docs%2FImage-AltText-Editor.gif)
-
-[Read the docs](https://neosidekick.com/en/developer-guide/image-description-generator)
-
-### Image Description Generator
-
-With this tool, you can create image descriptions for the media browser and save them in the title or description field of the media asses. These help you better search for images in the media browser
-and can be used as fallback alternative text for an image. They are optimized as image alternative texts for SEO and accessibility.
-
-[Read the tutorial](https://neosidekick.com/en/product/features/image-description-generator) on how create dozens of image descriptions in no time, and use them as image fallback alternative texts.
-
-![Alternate-Image-Text-Generator.png](docs%2FAlternate-Image-Text-Generator.png)
-
-### SEO Title and Meta Description Generator
-
-We have designed a two-step process to help you create great SEO titles and meta descriptions, that are both search engine friendly and engaging for your readers.
-We designed a special backend module just to ease the to make it fast and efficient.
-
-In the first step, we look at the pages and suggest a likely focus keyword for this page.
-
-![Focus-Keyword-Generator.gif](docs%2FFocus-Keyword-Generator.gif)
-
-Next we create SEO titles and meta description optimized for the given focus keyword.
-
-![SEO-Title-and-Meta-Description-Generator.gif](docs%2FSEO-Title-and-Meta-Description-Generator.gif)
-
-### SEO Image Alternative Text Generator
-
-Images boost user engagement, but search engines can't interpret visuals—they rely on alt text. 
-
-The [Image Description Generator](#image-description-generator) helps you create effective descriptions for your media. This improves the searchability of extensive media libraries and by serving as a [fallback alternative text for images](https://neosidekick.com/en/product/features/image-description-generator) it makes your site more accessible. To craft SEO-optimized alt texts, it's crucial to understand the page content and context. The same image can need different descriptions depending on how it's used. Since Neos NodeTypes do not automatically link image attributes to alt text properties, you must [configure these details for NEOSidekick in YAML](https://neosidekick.com/produkt/features/property-text-generieren#alt-tags). After this setup, you can generate SEO-friendly alt texts directly in the Neos content editor. Here, you can also systematically apply these alt texts on bulk.
-
-NEOSidekick can identify the most relevant pages for you and provide suggestions for each image title and alternative text of these pages.
-
-![SEO-Image-Alternative-Text-Generator.gif](docs%2FSEO-Image-Alternative-Text-Generator.gif)
 
 
 # License

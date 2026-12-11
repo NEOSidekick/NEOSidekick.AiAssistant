@@ -1,0 +1,76 @@
+type: dictionary
+additionalProperties: false
+properties:
+  contentRepositoryId: { type: string }
+  apikey: { type: string }
+  # The language keys the NEOSidekick API accepts: regional codes and their ISO 639-1 short forms
+  defaultLanguage:
+    type: string
+    enum: ['da', 'de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'da_DK', 'de_AT', 'de_DE', 'de_CH', 'en_US', 'en_AU', 'en_UK', 'es_ES', 'es_MX', 'es_AR', 'fr_BE', 'fr_CH', 'fr_FR', 'fr_CA', 'it_IT', 'it_CH', 'nl_NL', 'nl_BE', 'pl_PL']
+  referrer: { type: [string, 'null'] }
+  Internal:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      apiDomain: { type: string }
+  agent:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      externalApiDomain: { type: string }
+  jwt:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      algorithm: { type: string }
+      issuer: { type: string }
+  developmentBuild: { type: boolean }
+  documentNodeList:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      includedProperties: { type: [array, 'null'], items: { type: string } }
+  searchNodes:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      includedProperties: { type: [array, 'null'], items: { type: string } }
+  chatSidebarEnabled: { type: boolean }
+  languageDimensionName: { type: string }
+  altTextGeneratorModule:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      onlyAssetsInUse: { type: [boolean, 'null'] }
+      propertyName: { type: [string, 'null'], enum: ['title', 'caption', null] }
+      itemsPerPage: { type: integer }
+      language: { type: [string, 'null'] }
+  focusKeywordGeneratorModule:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      filter: { type: [string, 'null'], enum: ['important-pages', 'custom', null] }
+      workspace: { type: [string, 'null'] }
+      focusKeywordPropertyFilter: { type: [string, 'null'], enum: ['none', 'only-empty-focus-keywords', 'only-existing-focus-keywords', null] }
+      nodeTypeFilter: { type: [string, 'null'] }
+      itemsPerPage: { type: integer }
+  seoTitleAndMetaDescriptionModule:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      filter: { type: [string, 'null'], enum: ['important-pages', 'custom', null] }
+      workspace: { type: [string, 'null'] }
+      focusKeywordPropertyFilter: { type: [ string, 'null' ], enum: [ 'none', 'only-empty-focus-keywords', 'only-existing-focus-keywords', null ] }
+      seoPropertiesFilter: { type: [ string, 'null' ], enum: [ 'none', 'only-empty-seo-titles-or-meta-descriptions', 'only-empty-seo-titles', 'only-empty-meta-descriptions', 'only-existing-seo-titles', 'only-existing-meta-descriptions', null ] }
+      nodeTypeFilter: { type: [string, 'null'] }
+      itemsPerPage: { type: integer }
+  seoImageAltTextGenerator:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      filter: { type: [string, 'null'], enum: ['important-pages', 'custom', null] }
+      workspace: { type: [string, 'null'] }
+      imagePropertiesFilter: { type: [string, 'null'], enum: ['none', 'only-empty-alternative-text-or-title-text', 'only-empty-alternative-text', 'only-empty-title-text', 'only-existing-alternative-text', 'only-existing-title-text', null] }
+      nodeTypeFilter: { type: [string, 'null'] }
+      itemsPerPage: { type: integer }
+

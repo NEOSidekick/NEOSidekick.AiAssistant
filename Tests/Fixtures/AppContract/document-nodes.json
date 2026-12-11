@@ -7,6 +7,7 @@
       "de"
     ]
   },
+  "contentLanguage": "de",
   "site": {
     "name": "example",
     "nodeType": "Neos.Demo:Document.HomePage",

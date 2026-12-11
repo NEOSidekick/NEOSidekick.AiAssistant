@@ -61,4 +61,8 @@ describe('activeContentLanguage', () => {
     it('falls back to the default language without a language dimension', () => {
         expect(activeContentLanguage({country: ['at']}, {languageDimensionName: 'lang', defaultLanguage: 'en'})).toBe('en');
     });
+
+    it('falls back to the default language when the language dimension has no value', () => {
+        expect(activeContentLanguage({language: []}, {defaultLanguage: 'en'})).toBe('en');
+    });
 });

@@ -9,7 +9,7 @@ export function activeContentLanguage(
     configuration: {languageDimensionName?: string; defaultLanguage: string}
 ): string {
     const languageValues = activeContentDimensions[configuration.languageDimensionName || 'language'];
-    return languageValues ? languageValues[0] : configuration.defaultLanguage;
+    return languageValues?.[0] ?? configuration.defaultLanguage;
 }
 
 /**

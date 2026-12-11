@@ -160,8 +160,9 @@ The **Key management** module (administrators only, privilege target
 load and shows the fitting remedy. When the address is unknown it asks which of three applies:
 *same installation, new web address* (add a Domain record, then reload on an already registered
 address; no key change), *this is a copy* (own key, the original keeps working, tools connected
-here must be reconnected; website settings and assistant notes are carried over when a site is
-first used here), or *we moved the site* (irreversible, confirmed in a dialog that names the
+here must be reconnected; when the copied original key can still sign, website settings and
+assistant notes are carried over when a site is first used here, otherwise the copy starts
+without them), or *we moved the site* (irreversible, confirmed in a dialog that names the
 consequence: the old domain is disconnected and its editors lose the assistant; website settings
 and assistant notes move along).
 

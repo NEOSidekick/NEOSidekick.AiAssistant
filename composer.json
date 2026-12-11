@@ -1,17 +1,21 @@
 {
     "name": "neosidekick/ai-assistant",
-    "description": "Use the power of GPT-4 to assist you in writing content",
+    "description": "AI agent for Neos: drafts and edits pages in your workspace, respects permissions and content dimensions, and connects ChatGPT, Claude and other apps via MCP",
     "type": "neos-plugin",
     "license": "GPL-3.0-or-later",
     "keywords": [
-        "flow",
         "neos",
-        "openai",
-        "gpt",
-        "gpt-4",
-        "chatgpt",
+        "flow",
         "ai",
-        "writing"
+        "ai-agent",
+        "mcp",
+        "mcp-server",
+        "model-context-protocol",
+        "llm",
+        "claude",
+        "chatgpt",
+        "openai",
+        "seo"
     ],
     "require": {
         "php": "^8.3",

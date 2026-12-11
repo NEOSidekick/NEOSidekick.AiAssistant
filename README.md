@@ -18,12 +18,15 @@ choose what goes live.
   - [Pick up a conversation and choose a model](#pick-up-a-conversation-and-choose-a-model)
   - [Review the draft before it goes live](#review-the-draft-before-it-goes-live)
   - [Work across content dimensions](#work-across-content-dimensions)
+  - [Brief the assistant about your website](#brief-the-assistant-about-your-website)
+  - [Let the assistant remember your rules](#let-the-assistant-remember-your-rules)
   - [Make room for a longer draft](#make-room-for-a-longer-draft)
   - [Connect ChatGPT, Claude and other AI apps to your Neos site](#connect-chatgpt-claude-and-other-ai-apps-to-your-neos-site)
   - [ImageAltTextEditor and ImageTitleEditor](#imagealttexteditor-and-imagetitleeditor)
   - [Image Description Generator](#image-description-generator)
   - [SEO Title and Meta Description Generator](#seo-title-and-meta-description-generator)
   - [SEO Image Alternative Text Generator](#seo-image-alternative-text-generator)
+  - [More features for editors and integrators](#more-features-for-editors-and-integrators)
 - [Installation](#installation)
   - [Neos compatibility](#neos-compatibility)
   - [Upgrading to 4.1](#upgrading-to-41)
@@ -57,13 +60,14 @@ The **Generate** button in the rich text toolbar writes its result straight into
 
 ### Pick up a conversation and choose a model
 
-Chat threads are saved, so you can return to earlier work. Attach images, text files or PDFs, or
-ask the agent to search the web for current information. Tool-call previews show what the agent
-is doing. You can copy a response, edit a message, regenerate an answer or follow a suggested
-next step.
+Chat threads are saved, so you can return to earlier work. Attach images, PDFs, Word documents
+or text files such as Markdown, CSV, HTML, XML or JSON (up to 10 MB each), or ask the agent to
+search the web for current information. Tool-call previews show what the agent is doing. You can
+copy a response, edit a message, regenerate an answer or follow a suggested next step.
 
-Choose a model to suit the task: Claude Sonnet and Claude Haiku, or models of the GPT, Gemini,
-Kimi, Mistral and Grok families.
+Choose a model to suit the task: GPT 6.1 Sol (the default), Claude Sonnet 5.5, Claude Opus 5.5,
+Gemini 4 Neon, Mistral Large 4 or Grok 4.7. Claude Opus and Gemini are available from the
+Standard plan.
 
 ![NEOSidekick beside an example Open Day page, with a sample prompt to revise the introduction and prepare a French version.](https://github.com/user-attachments/assets/30b60297-f580-45a3-a1eb-cce385baa9bc)
 
@@ -93,6 +97,27 @@ and the fallback chains of your dimensions.
 The SEO batch modules send the resolved URL of each page to the generators and write in the
 language of the selected preset.
 
+### Brief the assistant about your website
+
+Tell NEOSidekick once what your website is about, and every draft starts from it. In the
+NEOSidekick settings (backend module **NEOSidekick AI-Assistant › Configuration**) you describe
+the website in a site briefing, name the target audience and choose the salutation: formal,
+informal, or none at all. NEOSidekick can draft the site briefing for you from your website.
+
+Each website of your account can have its own settings, or use the account defaults. **Copy
+settings from…** starts a website from the settings of another one. The settings also reach the
+AI apps you [connect to your site](#connect-chatgpt-claude-and-other-ai-apps-to-your-neos-site).
+
+![The NEOSidekick website settings with site briefing, target audience, salutation and assistant notes.](docs%2FWebsite-Settings.png)
+
+### Let the assistant remember your rules
+
+Say "from now on…" or "always…" in the chat, and the agent saves the rule as an assistant note,
+for example a product name it must always spell a certain way. Notes apply to every editor of the
+website, and the chat shows when a note is saved, changed or removed. You find all notes in the
+website settings, where you can edit or delete them. Only what an editor writes in the chat can
+change notes; text on a page or in an attached document cannot.
+
 ### Make room for a longer draft
 
 Drag the sidebar edge to widen the chat. It snaps to several widths, including half the window;
@@ -104,17 +129,15 @@ usable beside the open sidebar.
 
 ### Connect ChatGPT, Claude and other AI apps to your Neos site
 
-Open **Connect AI apps** in the NEOSidekick settings of your site. The setup guide gives you the
-address to add to ChatGPT, Claude, Grok or any other app that supports the Model Context Protocol
-(MCP). Sign in to Neos and approve the connection; then ask the app to find content or draft a
-page in your Neos workspace, and review and publish the changes in Neos. Like the built-in chat,
-connected apps can only prepare changes in your personal workspace and cannot publish.
+Open **Connect AI apps** in the NEOSidekick settings of your site. The setup guide walks you
+through ChatGPT, Claude, Claude Code and Codex, and gives you the address for any other app that
+supports the Model Context Protocol (MCP). Sign in to Neos and approve the connection; then ask
+the app to find content or draft a page in your Neos workspace. Like the built-in chat, connected
+apps act with your Neos permissions and only prepare changes in your personal workspace; you
+review and publish them in Neos.
 
-**Connected apps** lists the apps you authorized and lets you disconnect each one. The consent
-dialog shows which app requests access and where it returns to. A connection acts with the
-permissions of the Neos account that granted it. Authorization expires after 30 days without use
-or after 90 days in total; logging out of Neos, changing the password or authorizing again
-revokes the previous grant.
+**Connected apps** lists the apps you authorized and lets you disconnect each one. Authorization
+expires after 30 days without use or after 90 days in total.
 
 ### ImageAltTextEditor and ImageTitleEditor
 
@@ -160,6 +183,28 @@ The [Image Description Generator](#image-description-generator) helps you create
 NEOSidekick can identify the most relevant pages for you and provide suggestions for each image title and alternative text of these pages.
 
 ![SEO-Image-Alternative-Text-Generator.gif](docs%2FSEO-Image-Alternative-Text-Generator.gif)
+
+### More features for editors and integrators
+
+- **SEO fields in the inspector:** the `Neos.Seo` fields for the title override and the meta
+  description get a button that generates text for the page's focus keyword.
+- **Page briefing fields:** `Mixin.AiPageBriefing` adds a focus keyword (with an AI suggestion),
+  a target audience and a page briefing of up to 450 characters each. Point
+  `options.sidekick.focusKeyword`, `targetAudience` or `pageBriefing` at your own properties to
+  use those instead.
+- **Inspector editors with AI:** `MagicTextFieldEditor`, `MagicTextAreaEditor` and
+  `FocusKeywordEditor` generate text for any property. Their `editorOptions` (`module`,
+  `arguments`, `placeholder`) accept `SidekickClientEval:` expressions with `node`, `parentNode`,
+  `documentTitle`, `documentContent`, `AssetUri`, `AssetTitle` and `AssetCaption`.
+- **Image editor options:** `ImageAltTextEditor` and `ImageTitleEditor` take `imagePropertyName`,
+  `fallbackAssetPropertyName`, `fallbackToCleanedFilenameIfNothingIsSet` and
+  `autoGenerateIfImageChanged`.
+- **Same fallback in the frontend:** the Eel helpers `NEOSidekick.getImageAltText(node, 'property')`
+  and `NEOSidekick.getImageTitle(node, 'property')` return the text with the same fallbacks as the
+  editor.
+- **Generate inline text:** `options.sidekick.module` and `arguments` on an inline-editable
+  property add a generate button to the rich text toolbar; `options.sidekick.onCreate`, a
+  condition, generates the text when a matching content element is created.
 
 ## Installation
 
@@ -214,7 +259,7 @@ dimensions and site configuration automatically.
 
 ### API Key
 
-You can use the free version, or [get more features with a license](https://www.neosidekick.com/en/pricing).
+Try NEOSidekick free for 14 days, then [choose a plan](https://www.neosidekick.com/en/pricing).
 To configure your license key, add the following to your Settings.yaml:
 
 ```yaml
@@ -246,6 +291,11 @@ installations without a language dimension. English (`en`) is configured out of 
 
 Supported languages are:
 
+* Danish `da`
+* Danish (Denmark) `da_DK`
+* Dutch `nl`
+* Dutch (Netherlands) `nl_NL`
+* Dutch (Belgium) `nl_BE`
 * English `en`
 * English (US) `en_US`
 * English (Australia) `en_AU`
@@ -262,6 +312,8 @@ Supported languages are:
 * Italian `it`
 * Italian (Italy) `it_IT`
 * Italian (Switzerland) `it_CH`
+* Polish `pl`
+* Polish (Poland) `pl_PL`
 * Spanish `es`
 * Spanish (Spain) `es_ES`
 * Spanish (Mexico) `es_MX`
@@ -416,7 +468,6 @@ The argument `writingStyle` (for example `writingStyle: 'tech_advocate'`) still 
 #### Removed: the "AI" button and the "Edit with AI" modal
 
 4.x no longer has the "AI" button in the node toolbar and in the rich text toolbar, nor the "Edit with AI" modal it opened. Editors ask the assistant in the sidebar instead. You can remove the editor option `sidekickModifyButton` from your node types and the setting `NEOSidekick.AiAssistant.modifyTextModal` from your configuration; the settings schema no longer knows it.
-
 
 # License
 

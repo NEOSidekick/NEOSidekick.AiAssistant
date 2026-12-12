@@ -218,7 +218,7 @@ class WorkspaceAccessTest extends FunctionalTestCase
     /**
      * @return array<string, array{string}>
      */
-    public function allEndpoints(): array
+    public static function allEndpoints(): array
     {
         return array_combine(self::ALL_ENDPOINTS, array_map(static fn(string $endpoint): array => [$endpoint], self::ALL_ENDPOINTS));
     }
@@ -226,7 +226,7 @@ class WorkspaceAccessTest extends FunctionalTestCase
     /**
      * @return array<string, array{string}>
      */
-    public function readEndpoints(): array
+    public static function readEndpoints(): array
     {
         return array_combine(self::READ_ENDPOINTS, array_map(static fn(string $endpoint): array => [$endpoint], self::READ_ENDPOINTS));
     }
@@ -234,7 +234,7 @@ class WorkspaceAccessTest extends FunctionalTestCase
     /**
      * @return array<string, array{string, string}>
      */
-    public function foreignWorkspacesAtAllEndpoints(): array
+    public static function foreignWorkspacesAtAllEndpoints(): array
     {
         $cases = [];
         foreach (self::ALL_ENDPOINTS as $endpoint) {

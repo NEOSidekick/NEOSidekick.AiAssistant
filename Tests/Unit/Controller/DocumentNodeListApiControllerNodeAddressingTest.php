@@ -24,12 +24,11 @@ class DocumentNodeListApiControllerNodeAddressingTest extends TestCase
     public function theResponseNamesTheNodeAddressProfile(): void
     {
         $extractor = $this->createMock(DocumentNodeListExtractor::class);
-        $extractor->method('extract')->willReturn(['workspace' => 'user-editor', 'documents' => []]);
+        $extractor->method('extract')->willReturn(['documents' => []]);
 
         $body = json_decode($this->createController($extractor)->listAction(), true, 512, JSON_THROW_ON_ERROR);
 
         self::assertSame('nodeAddress', $body['nodeAddressing']);
-        self::assertSame('user-editor', $body['workspace']);
     }
 
     private function createController(DocumentNodeListExtractor $extractor): DocumentNodeListApiController

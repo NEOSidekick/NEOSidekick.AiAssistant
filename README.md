@@ -433,4 +433,4 @@ The "AI" button in the toolbar of each content element, the "AI" button in the r
 
 # License
 
-You can use it for free with our [free and paid plans](https://neosidekick.com/preise). You are not allowed to modify, reuse or resell this code. For additional feature wishes, write us an email to [support@neosidekick.com](mailto:support@neosidekick.com).
+This package is licensed under the GNU General Public License v3.0 or later, see [LICENSE](LICENSE). The AI features use the NEOSidekick service, which needs an API key from one of our [free or paid plans](https://neosidekick.com/preise). For feature wishes, write to [support@neosidekick.com](mailto:support@neosidekick.com).

@@ -36,6 +36,11 @@ class WorkspaceAccessTest extends FunctionalTestCase
     private const PAGE_PATH = '/sites/example/workspace-access';
     private const ORIGINAL_TITLE = 'Workspace access original';
     private const CHANGED_TITLE = 'Workspace access changed';
+    /**
+     * The title of the page in the editor's own workspace only: a read that shows it read there.
+     */
+    private const DRAFT_TITLE = 'Workspace access draft';
+    private const TITLE_PREFIX = 'Workspace access';
 
     private const INTERNAL_WORKSPACE = 'ws-access-internal';
     private const PRIVATE_WORKSPACE = 'ws-access-private';
@@ -50,8 +55,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
         'message' => 'This connection can only use its own workspace, but the request named a different one. Nothing was read or changed. This is a technical error in the connection and not caused by the page or by your input, so retrying will not help. Tell the editor that a technical error occurred.',
     ];
 
-    private const READ_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview'];
-    private const ALL_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'apply-patches'];
+    private const READ_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path'];
+    private const ALL_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path', 'apply-patches'];
 
     protected array $siteHosts = ['example.com'];
 
@@ -103,6 +108,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
             WorkspaceName::forLive(),
             WorkspaceRoleAssignments::createForPrivateWorkspace($otherUser->getId())
         );
+        $this->setNodeProperties($this->getNodeByPath(self::PAGE_PATH, $this->ownWorkspace), ['title' => self::DRAFT_TITLE], $this->ownWorkspace);
+
         // As on a real site: editors may read and publish to live
         foreach (WorkspaceRoleAssignments::createForLiveWorkspace() as $assignment) {
             $workspaceService->assignWorkspaceRole($this->contentRepository->id, WorkspaceName::forLive(), $assignment);
@@ -163,7 +170,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
         self::assertStringNotContainsString($workspaceName, $body);
 
         foreach (['live', $this->ownWorkspace, self::INTERNAL_WORKSPACE, self::PRIVATE_WORKSPACE, $this->otherPersonalWorkspace] as $existingWorkspace) {
-            self::assertSame(self::ORIGINAL_TITLE, $this->titleIn($existingWorkspace), 'nothing was written to ' . $existingWorkspace);
+            $expectedTitle = $existingWorkspace === $this->ownWorkspace ? self::DRAFT_TITLE : self::ORIGINAL_TITLE;
+            self::assertSame($expectedTitle, $this->titleIn($existingWorkspace), 'nothing was written to ' . $existingWorkspace);
         }
         self::assertNull($this->contentRepository->findWorkspaceByName(WorkspaceName::fromString(self::MISSING_WORKSPACE)));
     }
@@ -279,11 +287,18 @@ class WorkspaceAccessTest extends FunctionalTestCase
         if ($endpoint === 'apply-patches') {
             return $this->applyPatches(['workspace' => $workspace, 'dimensions' => $this->dimensions(), 'patches' => [$this->titlePatch()]]);
         }
+        if ($endpoint === 'review-path') {
+            $body = ['pages' => [['nodeId' => $this->pageId, 'dimensions' => (object)$this->dimensions()]]];
+            if ($workspace !== null) {
+                $body['workspace'] = $workspace;
+            }
+            return $this->post('review-path', $body);
+        }
 
         $query = match ($endpoint) {
             'document-nodes' => [],
             'node-tree', 'getpreview' => ['nodeId' => $this->pageId],
-            'search-nodes' => ['query' => self::ORIGINAL_TITLE],
+            'search-nodes' => ['query' => self::TITLE_PREFIX],
         };
         $query['dimensions'] = json_encode((object)$this->dimensions(), JSON_THROW_ON_ERROR);
         if ($workspace !== null) {
@@ -298,8 +313,16 @@ class WorkspaceAccessTest extends FunctionalTestCase
      */
     private function applyPatches(array $body): ResponseInterface
     {
+        return $this->post('apply-patches', $body);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function post(string $endpoint, array $body): ResponseInterface
+    {
         return $this->browser->request(
-            'http://example.com/neosidekick/api/apply-patches',
+            'http://example.com/neosidekick/api/' . $endpoint,
             'POST',
             [],
             [],
@@ -329,7 +352,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
     }
 
     /**
-     * The call succeeded, and what it read, signed or wrote is the given workspace.
+     * The call succeeded, and what it read, signed or wrote is the given workspace. A read
+     * answer names no workspace, except inside the signed preview path and the review path.
      */
     private function assertWorksInWorkspace(string $workspaceName, string $endpoint, ResponseInterface $response): void
     {
@@ -347,9 +371,37 @@ class WorkspaceAccessTest extends FunctionalTestCase
                 self::assertSame(self::CHANGED_TITLE, $this->titleIn($workspaceName));
                 self::assertSame(self::ORIGINAL_TITLE, $this->titleIn('live'));
                 break;
+            case 'review-path':
+                parse_str((string)parse_url($data['reviewPath'], PHP_URL_QUERY), $query);
+                self::assertSame($workspaceName, $query['moduleArguments']['workspace']);
+                self::assertSame($workspaceName, json_decode($query['moduleArguments']['documents'][0], true)['workspaceName']);
+                unset($data['reviewPath']);
+                self::assertStringNotContainsString($workspaceName, json_encode($data, JSON_THROW_ON_ERROR));
+                break;
             default:
-                self::assertSame($workspaceName, $data['workspace']);
+                self::assertSame($this->titleIn($workspaceName), $this->pageTitleInAnswer($endpoint, $data), $body);
+                self::assertArrayNotHasKey('workspace', $data);
+                self::assertStringNotContainsString($workspaceName, $body);
         }
+    }
+
+    /**
+     * The title of the fixture page as a read endpoint answered it.
+     *
+     * @param array<string, mixed> $data
+     */
+    private function pageTitleInAnswer(string $endpoint, array $data): ?string
+    {
+        if ($endpoint === 'node-tree') {
+            return $data['rootNode']['properties']['title'] ?? null;
+        }
+        foreach ($endpoint === 'document-nodes' ? $data['documents'] : $data['results'] as $entry) {
+            if ($entry['identifier'] === $this->pageId) {
+                return $entry['title'] ?? $entry['properties']['title'] ?? null;
+            }
+        }
+
+        return null;
     }
 
     /**

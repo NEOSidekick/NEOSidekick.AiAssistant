@@ -25,6 +25,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
     private const PAGE_NODE_TYPE = 'NEOSidekick.AiAssistant.Testing:Page';
     private const ORIGINAL_TITLE = 'Workspace access original';
     private const CHANGED_TITLE = 'Workspace access changed';
+    // Contains the original title, so the search for it finds the draft too
+    private const DRAFT_TITLE = 'Workspace access original, own draft';
 
     private const INTERNAL_WORKSPACE = 'ws-access-internal';
     private const PRIVATE_WORKSPACE = 'ws-access-private';
@@ -39,8 +41,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
         'message' => 'This connection can only use its own workspace, but the request named a different one. Nothing was read or changed. This is a technical error in the connection and not caused by the page or by your input, so retrying will not help. Tell the editor that a technical error occurred.',
     ];
 
-    private const READ_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview'];
-    private const ALL_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'apply-patches'];
+    private const READ_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path'];
+    private const ALL_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path', 'apply-patches'];
 
     protected $testableSecurityEnabled = true;
     protected array $dimensions = ['de'];
@@ -84,7 +86,9 @@ class WorkspaceAccessTest extends FunctionalTestCase
      */
     public function anEmptyWorkspaceIsThePersonalWorkspace(string $endpoint): void
     {
-        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, ''));
+        $this->writeDraftTitleInOwnWorkspace();
+
+        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, ''), self::DRAFT_TITLE);
     }
 
     /**
@@ -93,7 +97,9 @@ class WorkspaceAccessTest extends FunctionalTestCase
      */
     public function theNameOfThePersonalWorkspaceIsAccepted(string $endpoint): void
     {
-        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, $this->ownWorkspace));
+        $this->writeDraftTitleInOwnWorkspace();
+
+        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, $this->ownWorkspace), self::DRAFT_TITLE);
     }
 
     /**
@@ -102,7 +108,9 @@ class WorkspaceAccessTest extends FunctionalTestCase
      */
     public function aReadCallWithoutTheParameterIsThePersonalWorkspace(string $endpoint): void
     {
-        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, null));
+        $this->writeDraftTitleInOwnWorkspace();
+
+        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, null), self::DRAFT_TITLE);
     }
 
     /**
@@ -148,7 +156,7 @@ class WorkspaceAccessTest extends FunctionalTestCase
     {
         $this->removeOwnWorkspace();
 
-        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, ''));
+        $this->assertWorksInOwnWorkspace($endpoint, $this->call($endpoint, ''), self::ORIGINAL_TITLE);
 
         $this->resetContentRepositoryState();
         $workspace = $this->workspaceRepository->findOneByName($this->ownWorkspace);
@@ -200,6 +208,22 @@ class WorkspaceAccessTest extends FunctionalTestCase
         self::assertSame(403, $response->getStatusCode());
         $this->resetContentRepositoryState();
         self::assertSame(self::ORIGINAL_TITLE, $this->titleIn($this->ownWorkspace));
+    }
+
+    /**
+     * @test
+     */
+    public function theNodeTreeOfAnUnknownNodeDoesNotNameTheWorkspace(): void
+    {
+        $nodeId = 'a1b2c3d4-0000-4000-8000-000000000000';
+        $response = $this->browser()->request('http://example.com/neosidekick/api/node-tree?' . http_build_query(['nodeId' => $nodeId]));
+
+        $body = (string)$response->getBody();
+        self::assertSame(404, $response->getStatusCode(), $body);
+        self::assertSame(
+            ['error' => 'Not Found', 'message' => sprintf('Node with identifier "%s" not found.', $nodeId)],
+            json_decode($body, true, 512, JSON_THROW_ON_ERROR)
+        );
     }
 
     /**
@@ -270,6 +294,13 @@ class WorkspaceAccessTest extends FunctionalTestCase
         if ($endpoint === 'apply-patches') {
             return $this->applyPatches(['workspace' => $workspace, 'patches' => [$this->titlePatch()]]);
         }
+        if ($endpoint === 'review-path') {
+            $body = ['pages' => [['nodeId' => $this->pageIdentifier, 'dimensions' => ['language' => ['de']]]]];
+            if ($workspace !== null) {
+                $body['workspace'] = $workspace;
+            }
+            return $this->post('review-path', $body);
+        }
 
         $query = match ($endpoint) {
             'document-nodes' => [],
@@ -288,8 +319,16 @@ class WorkspaceAccessTest extends FunctionalTestCase
      */
     private function applyPatches(array $body): ResponseInterface
     {
+        return $this->post('apply-patches', $body);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    private function post(string $endpoint, array $body): ResponseInterface
+    {
         return $this->browser()->request(
-            'http://example.com/neosidekick/api/apply-patches',
+            'http://example.com/neosidekick/api/' . $endpoint,
             'POST',
             [],
             [],
@@ -308,8 +347,10 @@ class WorkspaceAccessTest extends FunctionalTestCase
 
     /**
      * The call succeeded, and what it read, signed or wrote is the personal workspace.
+     *
+     * @param string $expectedTitle The title of the fixture page in the personal workspace, which a read call returns
      */
-    private function assertWorksInOwnWorkspace(string $endpoint, ResponseInterface $response): void
+    private function assertWorksInOwnWorkspace(string $endpoint, ResponseInterface $response, string $expectedTitle): void
     {
         $body = (string)$response->getBody();
         self::assertSame(200, $response->getStatusCode(), $body);
@@ -326,9 +367,39 @@ class WorkspaceAccessTest extends FunctionalTestCase
                 self::assertSame(self::CHANGED_TITLE, $this->titleIn($this->ownWorkspace));
                 self::assertSame(self::ORIGINAL_TITLE, $this->titleIn('live'));
                 break;
+            case 'review-path':
+                parse_str((string)parse_url($data['reviewPath'], PHP_URL_QUERY), $query);
+                self::assertSame($this->ownWorkspace, $query['moduleArguments']['workspace']['__identity']);
+                self::assertSame($this->pageIdentifier, $data['pages'][0]['nodeId']);
+                unset($data['reviewPath']);
+                self::assertStringNotContainsString($this->ownWorkspace, json_encode($data, JSON_THROW_ON_ERROR));
+                break;
             default:
-                self::assertSame($this->ownWorkspace, $data['workspace']);
+                // A read answer shows the page as the personal workspace has it and never names the workspace
+                self::assertStringContainsString(json_encode($expectedTitle, JSON_THROW_ON_ERROR), $body);
+                if ($expectedTitle !== self::ORIGINAL_TITLE) {
+                    // search-nodes repeats its query, which is the original title
+                    $answerWithoutQuery = $data;
+                    unset($answerWithoutQuery['query']);
+                    self::assertStringNotContainsString(json_encode(self::ORIGINAL_TITLE, JSON_THROW_ON_ERROR), json_encode($answerWithoutQuery, JSON_THROW_ON_ERROR));
+                }
+                self::assertArrayNotHasKey('workspace', $data);
+                self::assertStringNotContainsString($this->ownWorkspace, $body);
         }
+    }
+
+    /**
+     * Gives the fixture page another title in the personal workspace only, so a read answer shows
+     * which workspace it was read in.
+     */
+    private function writeDraftTitleInOwnWorkspace(): void
+    {
+        $this->securityContext->withoutAuthorizationChecks(function (): void {
+            $this->contextFactory->create(['workspaceName' => $this->ownWorkspace, 'dimensions' => ['language' => ['de']]])
+                ->getNodeByIdentifier($this->pageIdentifier)
+                ->setProperty('title', self::DRAFT_TITLE);
+        });
+        $this->resetContentRepositoryState();
     }
 
     /**

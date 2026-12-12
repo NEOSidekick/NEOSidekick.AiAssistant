@@ -125,6 +125,7 @@ user** and works in their personal workspace, for reading and for writing (see
 | `/neosidekick/api/search-media-assets` | GET | Search media assets by title, filename, or caption |
 | `/neosidekick/api/upload-media-asset` | POST | Upload media asset from remote URL |
 | `/neosidekick/api/apply-patches` | POST | Apply atomic patches (create, update, move, delete nodes) |
+| `/neosidekick/api/review-path` | POST | Return the path of the workspace review for a set of pages |
 | `/neosidekick/api/whoami` | GET | Return the identity the Bearer token resolves to |
 | `/neosidekick/api/getpreview` | GET | Return a signed, short-lived preview URL for a document node |
 | `/neosidekick/api/agentic/refresh-token` | POST | Exchange an opaque refresh token for a fresh JWT (**anonymous**) |
@@ -143,15 +144,16 @@ except Backend Service, require the JWT Bearer token.
 
 ## Workspace
 
-One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview` and `apply-patches`, the five endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `apply-patches`).
+One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path` and `apply-patches`, the six endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `review-path` and `apply-patches`).
 
 - **Leave `workspace` empty.** The call then reads, signs or writes in the personal workspace. Reading follows the base workspace chain, so the answer holds the published content plus the unpublished changes of that workspace, as the editor sees it in the Neos backend.
 - **The name of the personal workspace is accepted** and means the same.
 - **Every other value is refused**, `live` included: another user's workspace, an internal or private workspace, and a name that does not exist. Nothing is read, signed or written.
 - **A missing personal workspace is created**, as Neos does after a login. There is no fallback to `live`.
 - `getpreview` resolves the workspace before it signs, so a preview URL is only ever signed for the personal workspace. The public preview render (`/neosidekick/preview`) trusts the signature.
+- **Answers do not name the workspace**, so it cannot reach a model. The exceptions are the addresses that need it to work: `reviewPath` of `review-path` and `apply-patches`, and the signed `previewPath`/`previewUrl` of `getpreview`.
 
-**403 Forbidden** - the request named another workspace. The answer is the same on all five endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
+**403 Forbidden** - the request named another workspace. The answer is the same on all six endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
 
 ```json
 {
@@ -351,7 +353,7 @@ The children object uses a unified model:
 ```json
 {
   "error": "Not Found",
-  "message": "Node with identifier \"uuid\" not found in workspace \"user-admin\""
+  "message": "Node with identifier \"uuid\" not found."
 }
 ```
 
@@ -415,7 +417,6 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 ```json
 {
   "generatedAt": "2025-12-31T10:00:00+00:00",
-  "workspace": "user-admin",
   "dimensions": {
     "language": ["de"]
   },
@@ -475,7 +476,6 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 | Field | Type | Description |
 |-------|------|-------------|
 | `generatedAt` | string | ISO 8601 timestamp |
-| `workspace` | string | Queried workspace name |
 | `dimensions` | object | Dimension values used |
 | `contentLanguage` | string | First value of the language dimension (setting `languageDimensionName`) in the dimensions used. Left out when the site has no such dimension |
 | `site` | object | Site information |
@@ -623,7 +623,6 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
 ```json
 {
   "generatedAt": "2025-12-31T10:00:00+00:00",
-  "workspace": "user-admin",
   "dimensions": {
     "language": ["de"]
   },
@@ -671,7 +670,6 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
 | Field | Type | Description |
 |-------|------|-------------|
 | `generatedAt` | string | ISO 8601 timestamp |
-| `workspace` | string | Queried workspace name |
 | `dimensions` | object | Dimension values used |
 | `query` | string | The search term used |
 | `nodeTypeFilter` | string\|null | NodeType filter applied |
@@ -1305,7 +1303,85 @@ The JWT Bearer token authenticates as a Neos backend user, the account encoded i
 
 ---
 
-## 7. Backend Service API
+## 8. Review Path API
+
+Returns the address of the workspace review (`/neos/management/workspaces/show`, the module of `neosidekick/workspace-review`) for a set of page variants, for example all pages an MCP client changed over several `apply-patches` calls. NEOSidekick prepends the origin of the site and hands the link to the client. Opening it publishes nothing.
+
+### Endpoint
+
+```http
+POST /neosidekick/api/review-path
+Authorization: Bearer <token>
+Content-Type: application/json
+```
+
+### Request Body
+
+```json
+{
+  "workspace": "",
+  "pages": [
+    {"nodeId": "page-uuid", "dimensions": {"language": ["de"]}},
+    {"nodeId": "page-uuid", "dimensions": {"language": ["en"]}},
+    {"nodeId": "other-page-uuid", "dimensions": {}}
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `workspace` | string | No | Leave empty; see [Workspace](#workspace) |
+| `pages` | array | Yes | 1 to 40 page variants. A page changed in two languages is listed twice |
+| `pages[].nodeId` | string | Yes | Identifier of the page (document node), not of a content element |
+| `pages[].dimensions` | object | No | Dimensions of this variant, as on the other endpoints (see [Content Dimensions](#content-dimensions)); a dimension that is not named uses its default preset |
+
+### Success Response (200)
+
+```json
+{
+  "reviewPath": "/neos/management/workspaces/show?moduleArguments%5Bworkspace%5D%5B__identity%5D=user-admin&moduleArguments%5Bdocuments%5D%5B0%5D=%2Fsites%2Fsite%2Fpage%40user-admin%3Blanguage%3Dde",
+  "pages": [
+    {"nodeId": "page-uuid", "path": "/sites/site/page", "dimensions": {"language": ["de"]}}
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reviewPath` | string\|null | Path and query of the review page, in the form of the `reviewPath` of `apply-patches`: the personal workspace and one context path per page variant, without `presentation=popup`, including the subdirectory of the installation. `null` when no path can be built |
+| `pages` | array | Each requested page variant once, in request order |
+| `pages[].nodeId` | string | Identifier of the page |
+| `pages[].path` | string | Node path of the page |
+| `pages[].dimensions` | object | The full dimension chain the page was found in, e.g. `{"language": ["en_UK", "en"]}`; `{}` on a site without dimensions |
+
+The workspace name appears only inside `reviewPath`, where the review module needs it.
+
+### Error Responses
+
+**400 Bad Request** - Invalid JSON, `pages` missing, empty, longer than 40 or malformed, a page without `nodeId`, or dimensions this site does not have:
+
+```json
+{
+  "error": "Bad Request",
+  "message": "Field \"pages\" needs at least one page"
+}
+```
+
+**403 Forbidden** - The request named another workspace (see [Workspace](#workspace))
+
+**422 Unprocessable Entity** - A page does not exist in its dimensions in the personal workspace, or the identifier is not a page. The first such page is named, and no path is returned:
+
+```json
+{
+  "error": "Unprocessable Entity",
+  "nodeId": "page-uuid",
+  "message": "There is no page with the identifier \"page-uuid\" in the dimensions {\"language\":[\"en\"]}. Pass the identifier of a page, not of a content element, and the dimensions the page was changed in."
+}
+```
+
+---
+
+## 9. Backend Service API
 
 Internal service endpoint for the Neos backend UI integration. Used by the NEOSidekick backend module.
 
@@ -1345,7 +1421,7 @@ Common dimension formats:
 
 ### Workspace Names
 
-The endpoints work in the personal workspace of the token user, `user-{username}` (e.g. `user-admin`), and name it in their answers. A request does not choose a workspace; see [Workspace](#workspace).
+The endpoints work in the personal workspace of the token user, `user-{username}` (e.g. `user-admin`), and name it in their answers only inside review and preview addresses. A request does not choose a workspace; see [Workspace](#workspace).
 
 ### Error Handling
 
@@ -1426,6 +1502,7 @@ API controllers are placed directly in the Controller namespace (not in a subpac
 - `Classes/Controller/SearchMediaAssetsApiController.php` - Search media assets endpoint
 - `Classes/Controller/UploadMediaAssetApiController.php` - Upload media assets from URL endpoint
 - `Classes/Controller/ApplyPatchesApiController.php` - Apply patches endpoint
+- `Classes/Controller/ReviewPathApiController.php` - Review path endpoint
 - `Classes/Controller/BackendServiceController.php` - Backend UI service
 
 ### Services

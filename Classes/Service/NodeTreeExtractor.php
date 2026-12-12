@@ -57,7 +57,7 @@ class NodeTreeExtractor
      * @param string $workspace The workspace name
      * @param array $dimensions The dimension values as the caller named them (e.g., ['language' => ['de']])
      * @param int|null $maxDepth Maximum depth for tree extraction (null uses default, prevents stack overflow)
-     * @return array{generatedAt: string, workspace: string, dimensions: array, contentLanguage?: string, rootNode: array} `dimensions` are the ones the tree was read in, `contentLanguage` is their language when the site has a language dimension
+     * @return array{generatedAt: string, dimensions: array, contentLanguage?: string, rootNode: array} `dimensions` are the ones the tree was read in, `contentLanguage` is their language when the site has a language dimension
      * @throws \InvalidArgumentException When node is not found
      * @throws InvalidContentDimensionsException When the dimensions are not configured on this site
      */
@@ -70,7 +70,7 @@ class NodeTreeExtractor
 
         if ($node === null) {
             throw new \InvalidArgumentException(
-                sprintf('Node with identifier "%s" not found in workspace "%s"', $nodeId, $workspace),
+                sprintf('Node with identifier "%s" not found.', $nodeId),
                 1735660000
             );
         }
@@ -79,7 +79,6 @@ class NodeTreeExtractor
 
         return [
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            'workspace' => $workspace,
             'dimensions' => $dimensions,
             ...($contentLanguage !== null ? ['contentLanguage' => $contentLanguage] : []),
             'rootNode' => $this->extractNode($node, 0, $effectiveMaxDepth),

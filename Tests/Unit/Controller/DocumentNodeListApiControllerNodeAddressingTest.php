@@ -9,7 +9,7 @@ use Neos\Flow\Mvc\ActionRequest;
 use Neos\Flow\Mvc\ActionResponse;
 use NEOSidekick\AiAssistant\Controller\DocumentNodeListApiController;
 use NEOSidekick\AiAssistant\Service\DocumentNodeListExtractor;
-use NEOSidekick\AiAssistant\Service\PersonalWorkspaceService;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
@@ -34,8 +34,8 @@ class DocumentNodeListApiControllerNodeAddressingTest extends TestCase
 
     private function createController(DocumentNodeListExtractor $extractor): DocumentNodeListApiController
     {
-        $personalWorkspaceService = $this->createMock(PersonalWorkspaceService::class);
-        $personalWorkspaceService->method('getPersonalWorkspaceName')->willReturn('user-editor');
+        $workspaceResolver = $this->createMock(WorkspaceResolver::class);
+        $workspaceResolver->method('resolveForReading')->willReturn('user-editor');
         $request = $this->createMock(ActionRequest::class);
         $request->method('getHttpRequest')->willReturn(new ServerRequest('GET', 'https://example.com/neosidekick/api/document-nodes'));
 
@@ -43,7 +43,7 @@ class DocumentNodeListApiControllerNodeAddressingTest extends TestCase
             ->disableOriginalConstructor()
             ->onlyMethods([])
             ->getMock();
-        $properties = ['response' => new ActionResponse(), 'request' => $request, 'extractor' => $extractor, 'personalWorkspaceService' => $personalWorkspaceService];
+        $properties = ['response' => new ActionResponse(), 'request' => $request, 'extractor' => $extractor, 'workspaceResolver' => $workspaceResolver];
         foreach ($properties as $name => $value) {
             (new ReflectionProperty(DocumentNodeListApiController::class, $name))->setValue($controller, $value);
         }

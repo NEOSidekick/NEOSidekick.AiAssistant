@@ -9,9 +9,11 @@ use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
 use Neos\Flow\Security\Context;
 use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
+use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\ContentDimensionResolver;
 use NEOSidekick\AiAssistant\Service\PreviewTokenService;
 use NEOSidekick\AiAssistant\Service\SiteService;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 
 /**
  * JWT-protected endpoint that returns a signed, short-lived preview URL
@@ -33,8 +35,8 @@ class GetPreviewApiController extends ActionController
      */
     protected Context $securityContext;
 
-    #[\Neos\Flow\Annotations\Inject]
-    protected \NEOSidekick\AiAssistant\Service\PersonalWorkspaceService $personalWorkspaceService;
+    #[Flow\Inject]
+    protected WorkspaceResolver $workspaceResolver;
 
     /**
      * @Flow\Inject
@@ -65,7 +67,7 @@ class GetPreviewApiController extends ActionController
      * Generate a signed preview URL for the given node.
      *
      * @param string $nodeId Node aggregate identifier of the document node (required)
-     * @param string $workspace The workspace name (default: authenticated user's personal workspace)
+     * @param string $workspace Empty, or the name of the token user's personal workspace; any other name is answered with 403
      * @param string $dimensions JSON-encoded dimensions array, e.g. {"language":["de"]}
      * @return string JSON response with previewUrl, previewPath and expiresAt
      * @throws JsonException
@@ -114,7 +116,12 @@ class GetPreviewApiController extends ActionController
             ], JSON_THROW_ON_ERROR);
         }
 
-        $workspace = $this->resolveWorkspace($workspace);
+        try {
+            $workspace = $this->workspaceResolver->resolveForReading($workspace);
+        } catch (WorkspaceAccessDeniedException $e) {
+            $this->response->setStatusCode(WorkspaceAccessDeniedException::STATUS_CODE);
+            return $e->getResponseBody();
+        }
         $dimensionsJson = json_encode($dimensionsArray, JSON_THROW_ON_ERROR);
 
         $tokenData = $this->previewTokenService->generatePreviewPath($nodeId, $workspace, $dimensionsJson);
@@ -124,20 +131,6 @@ class GetPreviewApiController extends ActionController
             'previewPath' => $tokenData['previewPath'],
             'expiresAt' => $tokenData['expiresAt']->format(DATE_ATOM),
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
-    }
-
-    /**
-     * Same fallback logic as DocumentNodeListApiController::resolveWorkspace():
-     * default to the authenticated user's personal workspace.
-     */
-    protected function resolveWorkspace(string $requestedWorkspace): string
-    {
-        $personalWorkspace = $this->personalWorkspaceService->getPersonalWorkspaceName();
-        if ($personalWorkspace !== null && ($requestedWorkspace === '' || $requestedWorkspace === 'live')) {
-            return $personalWorkspace;
-        }
-
-        return $requestedWorkspace !== '' ? $requestedWorkspace : 'live';
     }
 
     /**

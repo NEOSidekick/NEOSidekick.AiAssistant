@@ -7,8 +7,10 @@ namespace NEOSidekick\AiAssistant\Controller;
 use JsonException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
+use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\DocumentNodeListExtractor;
 use NEOSidekick\AiAssistant\Service\SearchNodesExtractor;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 
 /**
  * API controller to search nodes across the content repository.
@@ -37,8 +39,8 @@ class SearchNodesApiController extends ActionController
      */
     protected $documentNodeListExtractor;
 
-    #[\Neos\Flow\Annotations\Inject]
-    protected \NEOSidekick\AiAssistant\Service\PersonalWorkspaceService $personalWorkspaceService;
+    #[Flow\Inject]
+    protected WorkspaceResolver $workspaceResolver;
 
     /**
      * @var string[]
@@ -64,7 +66,7 @@ class SearchNodesApiController extends ActionController
      * extraction behavior as DocumentNodeListApiController.
      *
      * @param string $query The search term or node identifier (empty or "*" returns all document nodes)
-     * @param string $workspace The workspace name (default: 'live')
+     * @param string $workspace Empty, or the name of the token user's personal workspace; any other name is answered with 403
      * @param string $dimensions JSON-encoded dimensions array
      * @param string $nodeTypeFilter Filter by NodeType (e.g., 'Neos.Neos:Content')
      * @param string $pathStartingPoint Limit search to nodes under this path
@@ -74,7 +76,7 @@ class SearchNodesApiController extends ActionController
      */
     public function searchAction(
         string $query = '',
-        string $workspace = 'live',
+        string $workspace = '',
         string $dimensions = '{}',
         string $nodeTypeFilter = '',
         string $pathStartingPoint = ''
@@ -86,7 +88,12 @@ class SearchNodesApiController extends ActionController
         }
 
         $normalizedQuery = trim($query);
-        $workspace = $this->resolveWorkspace($workspace);
+        try {
+            $workspace = $this->workspaceResolver->resolveForReading($workspace);
+        } catch (WorkspaceAccessDeniedException $e) {
+            $this->response->setStatusCode(WorkspaceAccessDeniedException::STATUS_CODE);
+            return $e->getResponseBody();
+        }
 
         // Empty query and wildcard query return a full document list.
         if ($normalizedQuery === '' || $normalizedQuery === '*') {
@@ -140,15 +147,5 @@ class SearchNodesApiController extends ActionController
                 'message' => $e->getMessage()
             ], JSON_THROW_ON_ERROR);
         }
-    }
-
-    protected function resolveWorkspace(string $requestedWorkspace): string
-    {
-        $personalWorkspace = $this->personalWorkspaceService->getPersonalWorkspaceName();
-        if ($personalWorkspace !== null && ($requestedWorkspace === '' || $requestedWorkspace === 'live')) {
-            return $personalWorkspace;
-        }
-
-        return $requestedWorkspace !== '' ? $requestedWorkspace : 'live';
     }
 }

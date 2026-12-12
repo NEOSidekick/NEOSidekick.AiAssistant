@@ -7,9 +7,11 @@ namespace NEOSidekick\AiAssistant\Controller;
 use JsonException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
-use NEOSidekick\AiAssistant\Service\NodePatchService;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
+use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
+use NEOSidekick\AiAssistant\Service\NodePatchService;
 use NEOSidekick\AiAssistant\Service\SiteService;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 use NEOSidekick\AiAssistant\Service\WorkspaceReviewPathBuilder;
 
 /**
@@ -32,8 +34,8 @@ class ApplyPatchesApiController extends ActionController
      */
     protected $patchService;
 
-    #[\Neos\Flow\Annotations\Inject]
-    protected \NEOSidekick\AiAssistant\Service\PersonalWorkspaceService $personalWorkspaceService;
+    #[Flow\Inject]
+    protected WorkspaceResolver $workspaceResolver;
 
     #[Flow\Inject]
     protected SiteService $siteService;
@@ -59,6 +61,7 @@ class ApplyPatchesApiController extends ActionController
      *
      * Accepts a JSON body with the following structure:
      * {
+     *   "workspace": "",
      *   "dimensions": {"language": ["de"]},
      *   "dryRun": false,
      *   "patches": [
@@ -78,6 +81,11 @@ class ApplyPatchesApiController extends ActionController
         // Parse JSON body from request
         // Use php://input as the PSR-7 stream may have already been consumed
         $requestBody = file_get_contents('php://input');
+        if ($requestBody === '' || $requestBody === false) {
+            // A request that was dispatched inside PHP (as in the functional tests) has its body
+            // only in the PSR-7 stream
+            $requestBody = (string)$this->request->getHttpRequest()->getBody();
+        }
 
         try {
             $data = json_decode($requestBody, true, 512, JSON_THROW_ON_ERROR);
@@ -103,14 +111,17 @@ class ApplyPatchesApiController extends ActionController
             return $validationError;
         }
 
-        // Resolve workspace from authenticated user
-        $workspace = $this->personalWorkspaceService->getPersonalWorkspaceName();
-        if ($workspace === null) {
-            $this->response->setStatusCode(401);
-            return json_encode([
-                'error' => 'Unauthorized',
-                'message' => 'Could not determine user workspace. No authenticated user found.'
-            ], JSON_THROW_ON_ERROR);
+        // The body may name the workspace, but only the own one: anything else is refused before a
+        // single patch is looked at. A value that is not a string cannot be the own workspace.
+        $requestedWorkspace = $data['workspace'] ?? '';
+        try {
+            if (!is_string($requestedWorkspace)) {
+                throw new WorkspaceAccessDeniedException();
+            }
+            $workspace = $this->workspaceResolver->resolveForWriting($requestedWorkspace);
+        } catch (WorkspaceAccessDeniedException $e) {
+            $this->response->setStatusCode(WorkspaceAccessDeniedException::STATUS_CODE);
+            return $e->getResponseBody();
         }
 
         // Extract parameters with defaults

@@ -96,8 +96,9 @@ Neos forwards the freshly minted JWT to the NEOSidekick platform's OAuth callbac
 keyed by `state`. The platform then sends that JWT as the Bearer token on every
 subsequent API call.
 
-Because the JWT resolves to a real `Neos.Neos:Backend` account, write operations
-(`apply-patches`) act **as that user** and target their personal workspace.
+Because the JWT resolves to a real `Neos.Neos:Backend` account, every call acts **as that
+user** and works in their personal workspace, for reading and for writing (see
+[Workspace](#workspace)).
 
 ### Error Responses
 
@@ -137,6 +138,27 @@ refresh token itself is the credential — and `agentic/embed-token` is reachabl
 from an authenticated Neos backend session (`Neos.Neos:Backend` request pattern plus
 the `NEOSidekick.AiAssistant:CanUse` privilege target). All remaining rows above,
 except Backend Service, require the JWT Bearer token.
+
+---
+
+## Workspace
+
+One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview` and `apply-patches`, the five endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `apply-patches`).
+
+- **Leave `workspace` empty.** The call then reads, signs or writes in the personal workspace. The answer holds the published content plus the unpublished changes of that workspace, as the editor sees it in the Neos backend.
+- **The name of the personal workspace is accepted** and means the same.
+- **Every other value is refused**, `live` included: another user's workspace, a shared workspace, and a name that does not exist. Nothing is read, signed or written.
+- **A missing personal workspace is created** (`WorkspaceService::createPersonalWorkspaceForUserIfMissing()`), as Neos does on the first backend login. There is no fallback to `live`. A call that names a workspace never creates one.
+- `getpreview` resolves the workspace before it signs, so a preview URL is only ever signed for the personal workspace. The public preview render (`/neosidekick/preview`) trusts the signature.
+
+**403 Forbidden** - the request named another workspace. The answer is the same on all five endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
+
+```json
+{
+  "error": "Forbidden",
+  "message": "This connection can only use its own workspace, but the request named a different one. Nothing was read or changed. This is a technical error in the connection and not caused by the page or by your input, so retrying will not help. Tell the editor that a technical error occurred."
+}
+```
 
 ---
 
@@ -252,21 +274,20 @@ GET /neosidekick/api/node-tree
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `nodeId` | string | **Yes** | - | Node identifier (UUID) to start from |
-| `workspace` | string | No | `live` | Workspace name |
+| `workspace` | string | No | `""` | Leave empty. Only the name of the token user's personal workspace is accepted as well; see [Workspace](#workspace) |
 | `dimensions` | string | No | `{}` | JSON-encoded dimensions |
 
 ### Example Request
 
 ```bash
 # Note: dimensions must be URL-encoded
-curl -X GET "https://example.com/neosidekick/api/node-tree?nodeId=abc-123&workspace=live&dimensions=%7B%22language%22%3A%5B%22de%22%5D%7D" \
+curl -X GET "https://example.com/neosidekick/api/node-tree?nodeId=abc-123&dimensions=%7B%22language%22%3A%5B%22de%22%5D%7D" \
   -H "Authorization: Bearer your-api-key" \
   -H "Accept: application/json"
 
 # Using --data-urlencode for automatic encoding
 curl -G "https://example.com/neosidekick/api/node-tree" \
   --data-urlencode "nodeId=abc-123" \
-  --data-urlencode "workspace=live" \
   --data-urlencode 'dimensions={"language":["de"]}' \
   -H "Authorization: Bearer your-api-key" \
   -H "Accept: application/json"
@@ -330,7 +351,7 @@ The children object uses a unified model:
 ```json
 {
   "error": "Not Found",
-  "message": "Node with identifier \"uuid\" not found in workspace \"live\""
+  "message": "Node with identifier \"uuid\" not found in workspace \"user-admin\""
 }
 ```
 
@@ -350,7 +371,7 @@ GET /neosidekick/api/document-nodes
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `workspace` | string | No | `live` | Workspace name |
+| `workspace` | string | No | `""` | Leave empty. Only the name of the token user's personal workspace is accepted as well; see [Workspace](#workspace) |
 | `dimensions` | string | No | `{}` | JSON-encoded dimensions |
 | `site` | string | No | (site whose Domain record matches the request host, else Neos's default site) | Site node name; an unknown name, or a value that is not a site node name, answers `400` listing the available ones |
 | `nodeTypeFilter` | string | No | `Neos.Neos:Document` | Filter by NodeType |
@@ -363,13 +384,12 @@ GET /neosidekick/api/document-nodes
 
 ```bash
 # Note: dimensions must be URL-encoded
-curl -X GET "https://example.com/neosidekick/api/document-nodes?workspace=live&dimensions=%7B%22language%22%3A%5B%22de%22%5D%7D" \
+curl -X GET "https://example.com/neosidekick/api/document-nodes?dimensions=%7B%22language%22%3A%5B%22de%22%5D%7D" \
   -H "Authorization: Bearer your-api-key" \
   -H "Accept: application/json"
 
 # Using --data-urlencode for automatic encoding
 curl -G "https://example.com/neosidekick/api/document-nodes" \
-  --data-urlencode "workspace=live" \
   --data-urlencode 'dimensions={"language":["de"]}' \
   -H "Authorization: Bearer your-api-key" \
   -H "Accept: application/json"
@@ -396,7 +416,7 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 {
   "nodeAddressing": "nodeAddress",
   "generatedAt": "2025-12-31T10:00:00+00:00",
-  "workspace": "live",
+  "workspace": "user-admin",
   "dimensions": {
     "language": ["de"]
   },
@@ -549,7 +569,7 @@ GET /neosidekick/api/search-nodes
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
 | `query` | string | No | `""` | Search term (case-insensitive) or exact node identifier (UUID). Empty or `*` returns all document nodes |
-| `workspace` | string | No | `live` | Workspace name |
+| `workspace` | string | No | `""` | Leave empty. Only the name of the token user's personal workspace is accepted as well; see [Workspace](#workspace) |
 | `dimensions` | string | No | `{}` | JSON-encoded dimensions |
 | `nodeTypeFilter` | string | No | `Neos.Neos:Node` | Filter by NodeType (e.g., `Neos.Neos:Content`) |
 | `pathStartingPoint` | string | No | (all paths) | Limit search to nodes under this path |
@@ -607,7 +627,7 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
 ```json
 {
   "generatedAt": "2025-12-31T10:00:00+00:00",
-  "workspace": "live",
+  "workspace": "user-admin",
   "dimensions": {
     "language": ["de"]
   },
@@ -971,7 +991,7 @@ POST /neosidekick/api/apply-patches
 | `dimensions` | object | No | `{}` | Content dimensions |
 | `sourceDimensions` | object | No | `{}` | Content dimensions `createVariant` patches create their variants from |
 | `patches` | array | **Yes** | - | Array of patch operations, executed in order |
-| `workspace` | string | No | - | **Ignored.** The patches are always applied to the personal workspace of the authenticated user (see [Workspace Limitations](#workspace-limitations)); the field is accepted for backwards compatibility and has no effect |
+| `workspace` | string | No | `""` | Leave empty. The patches are always applied to the personal workspace of the token user; only its name is accepted as well, any other value is refused with `403` and nothing is written (see [Workspace](#workspace)) |
 | `dryRun` | bool | No | `false` | Validate all patches and stop before executing anything (see [Dry-Run Mode](#dry-run-mode)) |
 
 Every field named `positionRelativeToNodeId`, `nodeId` or `targetNodeId` accepts a node UUID **or** a batch-local reference (`$<ref>`, `$<ref>/<childName>`) to a node created by an earlier patch of the same request.
@@ -1327,7 +1347,7 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
 
 ### Workspace Limitations
 
-**Important:** The JWT Bearer token *does* authenticate as a Neos backend user — the account encoded in its `sub`/`account_id` claims. `apply-patches` therefore writes to **that** user's personal workspace (e.g. `user-admin`); it is not a public/anonymous request. A given token can only write to the workspace of the account it was minted for. A `workspace` field in the request body is ignored.
+The JWT Bearer token authenticates as a Neos backend user, the account encoded in its `sub`/`account_id` claims. `apply-patches` writes to **that** user's personal workspace and to no other. A `workspace` field in the request body that names anything else is refused with `403` before a patch is looked at; see [Workspace](#workspace).
 
 ### Error Response
 
@@ -1384,9 +1404,7 @@ Common dimension formats:
 
 ### Workspace Names
 
-Common workspace patterns:
-- `live` - Published content
-- `user-{username}` - User workspace (e.g., `user-admin`)
+The endpoints work in the personal workspace of the token user and name it in their answers. Neos 9 derives that name from the user's name when it creates the workspace, so it cannot be built from the username. A request does not choose a workspace; see [Workspace](#workspace).
 
 ### Error Handling
 
@@ -1462,7 +1480,7 @@ Change a fixture together with the response it describes, and tell the app.
 
 1. **Authentication**: Access is gated by an RS256 agent JWT (see [Authentication](#authentication)), not a static API key. The token expires one hour after it was minted and is renewed through the refresh endpoint; only legacy `kid`-less HS256 tokens are bound to the backend session they were minted from.
 2. **HTTPS**: Always use HTTPS in production
-3. **Workspace Access**: Writes act as the backend account encoded in the JWT and land in that user's personal workspace; reads may span workspaces - consider access control
+3. **Workspace Access**: Reads and writes act as the backend account encoded in the JWT and are limited to that user's personal workspace. Every other workspace name, `live` included, is refused with `403` (see [Workspace](#workspace))
 4. **Hidden Content**: Hidden nodes may be included - handle appropriately
 5. **Rate Limiting**: Consider implementing rate limiting for large sites
 6. **Security Framework**: Authentication is enforced by Flow's security framework via the `NEOSidekick.AiAssistant:JwtApi` provider (`JwtProvider` + `JwtToken` + `JwtEntryPoint`, configured in `Settings.Internal.yaml`), which validates the JWT signature and the backend account (and, for legacy `kid`-less tokens, the referenced session). The controllers listed in that provider's request pattern are **not** granted anonymous/public access.

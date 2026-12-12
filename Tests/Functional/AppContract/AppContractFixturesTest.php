@@ -19,6 +19,7 @@ use NEOSidekick\AiAssistant\Controller\DocumentNodeListApiController;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
 use NEOSidekick\AiAssistant\Service\PropertyNormalizer;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 use NEOSidekick\AiAssistant\Tests\Functional\FunctionalTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionProperty;
@@ -129,9 +130,13 @@ class AppContractFixturesTest extends FunctionalTestCase
         $site = $this->getNodeByPath('/sites/example');
         $this->createNode(WorkspaceName::fromString($this->currentUserWorkspace), $site->aggregateId, self::PAGE_NODE_TYPE, ['title' => 'Team', 'uriPathSegment' => 'team'], 'team');
         $controller = $this->objectManager->get(DocumentNodeListApiController::class);
+        // The fixture workspace belongs to no user; which workspace a caller gets is WorkspaceAccessTest's subject
+        $workspaceResolver = $this->createMock(WorkspaceResolver::class);
+        $workspaceResolver->method('resolveForReading')->willReturn($this->currentUserWorkspace);
         $properties = [
             'request' => ActionRequest::fromHttpRequest(new ServerRequest('GET', 'https://example.com/neosidekick/api/document-nodes')),
             'response' => new ActionResponse(),
+            'workspaceResolver' => $workspaceResolver,
         ];
         foreach ($properties as $name => $value) {
             (new ReflectionProperty(DocumentNodeListApiController::class, $name))->setValue($controller, $value);
@@ -139,7 +144,6 @@ class AppContractFixturesTest extends FunctionalTestCase
 
         $language = $this->primaryLanguage();
         $body = $controller->listAction(
-            workspace: $this->currentUserWorkspace,
             dimensions: json_encode($language === null ? new \stdClass() : [$this->languageDimensionId()->value => [$language]], JSON_THROW_ON_ERROR),
             depth: 1,
             includeContentDimensions: true

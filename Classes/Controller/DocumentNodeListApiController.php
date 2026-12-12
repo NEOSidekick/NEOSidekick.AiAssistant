@@ -7,8 +7,9 @@ namespace NEOSidekick\AiAssistant\Controller;
 use JsonException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
-use Neos\Neos\Service\UserService;
+use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\DocumentNodeListExtractor;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 
 /**
  * API controller to expose document node list for external consumption.
@@ -30,9 +31,9 @@ class DocumentNodeListApiController extends ActionController
 
     /**
      * @Flow\Inject
-     * @var UserService
+     * @var WorkspaceResolver
      */
-    protected UserService $userService;
+    protected $workspaceResolver;
 
     /**
      * @var string[]
@@ -50,7 +51,7 @@ class DocumentNodeListApiController extends ActionController
     /**
      * Get all document nodes as JSON.
      *
-     * @param string $workspace The workspace name (default: 'live')
+     * @param string $workspace Empty, or the name of the token user's personal workspace; any other name is answered with 403
      * @param string $dimensions JSON-encoded dimensions array
      * @param string $site Site node name (optional, defaults to the site of the request host)
      * @param string $nodeTypeFilter Filter by NodeType (default: all documents)
@@ -63,7 +64,7 @@ class DocumentNodeListApiController extends ActionController
      * @Flow\SkipCsrfProtection
      */
     public function listAction(
-        string $workspace = 'live',
+        string $workspace = '',
         string $dimensions = '{}',
         string $site = '',
         string $nodeTypeFilter = 'Neos.Neos:Document',
@@ -78,7 +79,12 @@ class DocumentNodeListApiController extends ActionController
             $dimensionsArray = [];
         }
 
-        $workspace = $this->resolveWorkspace($workspace);
+        try {
+            $workspace = $this->workspaceResolver->resolveForReading($workspace);
+        } catch (WorkspaceAccessDeniedException $e) {
+            $this->response->setStatusCode(WorkspaceAccessDeniedException::STATUS_CODE);
+            return $e->getResponseBody();
+        }
 
         try {
             $result = $this->extractor->extract(
@@ -101,15 +107,5 @@ class DocumentNodeListApiController extends ActionController
                 'message' => $e->getMessage()
             ], JSON_THROW_ON_ERROR);
         }
-    }
-
-    protected function resolveWorkspace(string $requestedWorkspace): string
-    {
-        $personalWorkspace = $this->userService->getPersonalWorkspaceName();
-        if ($personalWorkspace !== null && ($requestedWorkspace === '' || $requestedWorkspace === 'live')) {
-            return $personalWorkspace;
-        }
-
-        return $requestedWorkspace !== '' ? $requestedWorkspace : 'live';
     }
 }

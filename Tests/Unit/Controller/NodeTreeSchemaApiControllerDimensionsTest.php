@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace NEOSidekick\AiAssistant\Tests\Unit\Controller;
 
 use Neos\Flow\Mvc\ActionResponse;
-use Neos\Neos\Service\UserService;
 use NEOSidekick\AiAssistant\Controller\NodeTreeSchemaApiController;
 use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
 use NEOSidekick\AiAssistant\Service\NodeTreeExtractor;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 
@@ -25,21 +25,21 @@ class NodeTreeSchemaApiControllerDimensionsTest extends TestCase
         $treeExtractor->method('extract')->willThrowException(
             new InvalidContentDimensionsException('["es"] is not a configured preset of the "language" dimension.')
         );
-        $userService = $this->createMock(UserService::class);
-        $userService->method('getPersonalWorkspaceName')->willReturn('user-editor');
+        $workspaceResolver = $this->createMock(WorkspaceResolver::class);
+        $workspaceResolver->method('resolveForReading')->willReturn('user-editor');
         $response = new ActionResponse();
 
         $controller = $this->getMockBuilder(NodeTreeSchemaApiController::class)
             ->disableOriginalConstructor()
             ->onlyMethods([])
             ->getMock();
-        foreach (['response' => $response, 'treeExtractor' => $treeExtractor, 'userService' => $userService] as $name => $value) {
+        foreach (['response' => $response, 'treeExtractor' => $treeExtractor, 'workspaceResolver' => $workspaceResolver] as $name => $value) {
             $property = new ReflectionProperty(NodeTreeSchemaApiController::class, $name);
             $property->setAccessible(true);
             $property->setValue($controller, $value);
         }
 
-        $body = $controller->getNodeTreeAction('page-id', 'live', '{"language":["es"]}');
+        $body = $controller->getNodeTreeAction('page-id', '', '{"language":["es"]}');
 
         self::assertSame(400, $response->getStatusCode());
         self::assertSame(

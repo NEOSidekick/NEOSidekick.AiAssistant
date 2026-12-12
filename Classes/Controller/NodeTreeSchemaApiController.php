@@ -7,9 +7,10 @@ namespace NEOSidekick\AiAssistant\Controller;
 use JsonException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Mvc\Controller\ActionController;
-use Neos\Neos\Service\UserService;
 use NEOSidekick\AiAssistant\Exception\InvalidContentDimensionsException;
+use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\NodeTreeExtractor;
+use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 
 /**
  * API controller to expose node tree data for external consumption.
@@ -32,9 +33,9 @@ class NodeTreeSchemaApiController extends ActionController
 
     /**
      * @Flow\Inject
-     * @var UserService
+     * @var WorkspaceResolver
      */
-    protected UserService $userService;
+    protected $workspaceResolver;
 
     /**
      * @var string[]
@@ -57,13 +58,13 @@ class NodeTreeSchemaApiController extends ActionController
      * (_self for ContentCollections, named slots for childNodes).
      *
      * @param string $nodeId The node identifier (UUID) to start from
-     * @param string $workspace The workspace name (default: 'live')
+     * @param string $workspace Empty, or the name of the token user's personal workspace; any other name is answered with 403
      * @param string $dimensions JSON-encoded dimensions array
      * @return string JSON response
      * @throws JsonException
      * @Flow\SkipCsrfProtection
      */
-    public function getNodeTreeAction(string $nodeId, string $workspace = 'live', string $dimensions = '{}'): string
+    public function getNodeTreeAction(string $nodeId, string $workspace = '', string $dimensions = '{}'): string
     {
         // Parse dimensions from JSON string
         $dimensionsArray = json_decode($dimensions, true);
@@ -71,7 +72,12 @@ class NodeTreeSchemaApiController extends ActionController
             $dimensionsArray = [];
         }
 
-        $workspace = $this->resolveWorkspace($workspace);
+        try {
+            $workspace = $this->workspaceResolver->resolveForReading($workspace);
+        } catch (WorkspaceAccessDeniedException $e) {
+            $this->response->setStatusCode(WorkspaceAccessDeniedException::STATUS_CODE);
+            return $e->getResponseBody();
+        }
 
         try {
             $tree = $this->treeExtractor->extract($nodeId, $workspace, $dimensionsArray);
@@ -95,15 +101,5 @@ class NodeTreeSchemaApiController extends ActionController
                 'message' => 'An unexpected error occurred'
             ], JSON_THROW_ON_ERROR);
         }
-    }
-
-    protected function resolveWorkspace(string $requestedWorkspace): string
-    {
-        $personalWorkspace = $this->userService->getPersonalWorkspaceName();
-        if ($personalWorkspace !== null && ($requestedWorkspace === '' || $requestedWorkspace === 'live')) {
-            return $personalWorkspace;
-        }
-
-        return $requestedWorkspace !== '' ? $requestedWorkspace : 'live';
     }
 }

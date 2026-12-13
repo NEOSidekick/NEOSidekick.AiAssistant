@@ -15,6 +15,7 @@ use Neos\Flow\ResourceManagement\ResourceManager;
 use Neos\Media\Domain\Model\AssetInterface;
 use Neos\Media\Domain\Repository\AssetRepository;
 use Neos\Media\Domain\Strategy\AssetModelMappingStrategyInterface;
+use Neos\Utility\Files;
 use Neos\Utility\MediaTypes;
 use NEOSidekick\AiAssistant\Security\RemoteUrlGuard;
 use Psr\Http\Client\ClientExceptionInterface;
@@ -30,6 +31,11 @@ use Psr\Http\Message\ResponseInterface;
 class MediaAssetUploadService
 {
     private const MAXIMUM_REDIRECTS = 5;
+
+    /**
+     * Used when php.ini sets no upload limit, as cURL keeps the whole download in memory.
+     */
+    private const FALLBACK_MAXIMUM_FILE_SIZE = 20971520;
 
     /**
      * @Flow\Inject
@@ -74,7 +80,8 @@ class MediaAssetUploadService
     protected $remoteUrlGuard;
 
     /**
-     * @Flow\InjectConfiguration(path="mediaUpload.maximumFileSize")
+     * The largest file in bytes that is downloaded, see getMaximumFileSize()
+     *
      * @var int|null
      */
     protected $maximumFileSize;
@@ -280,9 +287,31 @@ class MediaAssetUploadService
         }
     }
 
+    /**
+     * The same limit as for uploads in the Neos media browser: the smaller of post_max_size and
+     * upload_max_filesize, so a file an editor cannot upload cannot be imported from a URL either.
+     */
     protected function getMaximumFileSize(): int
     {
-        return (int)($this->maximumFileSize ?? 20971520);
+        return $this->maximumFileSize ??= self::maximumFileSizeFromIniValues(
+            (string)ini_get('post_max_size'),
+            (string)ini_get('upload_max_filesize')
+        );
+    }
+
+    /**
+     * A value of 0 (or below) means "no limit" in php.ini, so it is ignored; if neither value sets a limit,
+     * the fallback applies.
+     */
+    public static function maximumFileSizeFromIniValues(string ...$iniValues): int
+    {
+        $limits = [];
+        foreach ($iniValues as $iniValue) {
+            if ((float)trim($iniValue) > 0) {
+                $limits[] = (int)Files::sizeStringToBytes(trim($iniValue));
+            }
+        }
+        return $limits === [] ? self::FALLBACK_MAXIMUM_FILE_SIZE : min($limits);
     }
 
     protected function createFileTooLargeException(): \RuntimeException

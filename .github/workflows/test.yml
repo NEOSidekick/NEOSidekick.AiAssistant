@@ -56,6 +56,8 @@ jobs:
       - name: Finish composer setup
         run: |
           cd "${{ env.NEOS_FOLDER }}"
+          # Composer applies export-ignore when it copies a path repository, but the functional tests need Tests/ in Packages/
+          rm "${{ env.DIST_FOLDER }}/.gitattributes"
           composer config repositories.aiassistant '{ "type": "path", "url": "./${{ env.DIST_FOLDER }}", "options": { "symlink": false } }'
           composer require neosidekick/ai-assistant "@dev" --no-install
 

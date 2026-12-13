@@ -4,16 +4,22 @@ declare(strict_types=1);
 
 namespace NEOSidekick\AiAssistant\Service;
 
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use InvalidArgumentException;
 use Neos\Flow\Annotations as Flow;
 use Neos\Flow\Http\Client\Browser;
+use Neos\Flow\Http\Client\CurlEngine;
 use Neos\Flow\Persistence\PersistenceManagerInterface;
 use Neos\Flow\ResourceManagement\ResourceManager;
 use Neos\Media\Domain\Model\AssetInterface;
 use Neos\Media\Domain\Repository\AssetRepository;
 use Neos\Media\Domain\Strategy\AssetModelMappingStrategyInterface;
+use Neos\Utility\Files;
 use Neos\Utility\MediaTypes;
+use NEOSidekick\AiAssistant\Security\RemoteUrlGuard;
 use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Message\ResponseInterface;
 
 /**
  * Upload media assets to the Neos media library from remote URLs.
@@ -24,6 +30,13 @@ use Psr\Http\Client\ClientExceptionInterface;
  */
 class MediaAssetUploadService
 {
+    private const MAXIMUM_REDIRECTS = 5;
+
+    /**
+     * Used when php.ini sets no upload limit, as cURL keeps the whole download in memory.
+     */
+    private const FALLBACK_MAXIMUM_FILE_SIZE = 20971520;
+
     /**
      * @Flow\Inject
      * @var Browser
@@ -61,6 +74,19 @@ class MediaAssetUploadService
     protected $extensionsBlockedFromUpload;
 
     /**
+     * @Flow\Inject
+     * @var RemoteUrlGuard
+     */
+    protected $remoteUrlGuard;
+
+    /**
+     * The largest file in bytes that is downloaded, see getMaximumFileSize()
+     *
+     * @var int|null
+     */
+    protected $maximumFileSize;
+
+    /**
      * Upload an asset from a remote URL.
      *
      * @param string $sourceUrl
@@ -71,13 +97,7 @@ class MediaAssetUploadService
     public function uploadFromUrl(string $sourceUrl, ?string $title = null, ?string $caption = null): array
     {
         $sourceUrl = trim($sourceUrl);
-        $this->assertSupportedSourceUrl($sourceUrl);
-
-        try {
-            $response = $this->browser->request($sourceUrl, 'GET');
-        } catch (ClientExceptionInterface $exception) {
-            throw new \RuntimeException('Downloading the source URL failed: ' . $exception->getMessage(), 502, $exception);
-        }
+        $response = $this->downloadFollowingRedirects($sourceUrl);
 
         if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
             throw new \RuntimeException(
@@ -94,6 +114,11 @@ class MediaAssetUploadService
         );
         $this->assertFilenameIsNotBlocked($filename);
 
+        $contentLength = $response->getHeaderLine('Content-Length');
+        if (ctype_digit($contentLength) && (int)$contentLength > $this->getMaximumFileSize()) {
+            throw $this->createFileTooLargeException();
+        }
+
         $responseBody = $response->getBody();
         $importStream = fopen('php://temp', 'wb+');
         if ($importStream === false) {
@@ -103,8 +128,15 @@ class MediaAssetUploadService
         if ($responseBody->isSeekable()) {
             $responseBody->rewind();
         }
+        $copiedBytes = 0;
         while (!$responseBody->eof()) {
-            fwrite($importStream, $responseBody->read(8192));
+            $chunk = $responseBody->read(8192);
+            $copiedBytes += strlen($chunk);
+            if ($copiedBytes > $this->getMaximumFileSize()) {
+                fclose($importStream);
+                throw $this->createFileTooLargeException();
+            }
+            fwrite($importStream, $chunk);
         }
         rewind($importStream);
 
@@ -169,19 +201,125 @@ class MediaAssetUploadService
     }
 
     /**
+     * Fetches the URL and follows redirects itself, so that every hop passes the RemoteUrlGuard:
+     * otherwise a public URL could redirect to an internal one.
+     *
      * @param string $sourceUrl
-     * @return void
+     * @return ResponseInterface the first response that is not a redirect
      */
-    protected function assertSupportedSourceUrl(string $sourceUrl): void
+    protected function downloadFollowingRedirects(string $sourceUrl): ResponseInterface
     {
-        if ($sourceUrl === '' || filter_var($sourceUrl, FILTER_VALIDATE_URL) === false) {
-            throw new InvalidArgumentException('The "url" field must be a valid URL.');
+        $url = $sourceUrl;
+        $redirectCount = 0;
+        while (true) {
+            $target = $this->remoteUrlGuard->assertUrlIsAllowed($url);
+            $response = $this->requestPinnedToCheckedAddress($url, $target);
+
+            $location = $response->getHeaderLine('Location');
+            if ($response->getStatusCode() < 300 || $response->getStatusCode() > 399 || $location === '') {
+                return $response;
+            }
+            if ($redirectCount >= self::MAXIMUM_REDIRECTS) {
+                throw new \RuntimeException(
+                    sprintf('The source URL redirects more than %d times.', self::MAXIMUM_REDIRECTS),
+                    502
+                );
+            }
+            // A Location header may be relative to the URL that answered with it
+            $url = (string)UriResolver::resolve(new Uri($url), new Uri($location));
+            $redirectCount++;
+        }
+    }
+
+    /**
+     * Sends one GET request without following redirects. With the cURL engine, the request goes to the IP
+     * address the guard checked (CURLOPT_RESOLVE), so a second DNS lookup cannot point it elsewhere, and
+     * the download is aborted once it exceeds the size limit. The options are set on a copy of the engine
+     * that is only used for this request, so they never apply to other requests of the Browser.
+     *
+     * @param string $url
+     * @param array{host: string, port: int, ip: string} $target
+     * @return ResponseInterface
+     */
+    protected function requestPinnedToCheckedAddress(string $url, array $target): ResponseInterface
+    {
+        $maximumFileSize = $this->getMaximumFileSize();
+        $sizeLimitExceeded = false;
+
+        $originalEngine = $this->browser->getRequestEngine();
+        if ($originalEngine instanceof CurlEngine) {
+            $engine = clone $originalEngine;
+            $engine->setOption(CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+            $engine->setOption(CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+            $engine->setOption(CURLOPT_FOLLOWLOCATION, false);
+            // An IP literal host is connected to directly; host names are mapped to the checked address
+            if (filter_var(trim($target['host'], '[]'), FILTER_VALIDATE_IP) === false) {
+                $ip = str_contains($target['ip'], ':') ? '[' . $target['ip'] . ']' : $target['ip'];
+                $engine->setOption(CURLOPT_RESOLVE, [sprintf('%s:%d:%s', $target['host'], $target['port'], $ip)]);
+            }
+            // cURL keeps the whole body in memory: stop as soon as Content-Length or the received bytes exceed the limit
+            $engine->setOption(CURLOPT_NOPROGRESS, false);
+            $engine->setOption(
+                CURLOPT_XFERINFOFUNCTION,
+                static function ($curlHandle, int $downloadTotal, int $downloaded) use (&$sizeLimitExceeded, $maximumFileSize): int {
+                    if ($downloadTotal > $maximumFileSize || $downloaded > $maximumFileSize) {
+                        $sizeLimitExceeded = true;
+                        return 1;
+                    }
+                    return 0;
+                }
+            );
+            $this->browser->setRequestEngine($engine);
         }
 
-        $scheme = strtolower((string)parse_url($sourceUrl, PHP_URL_SCHEME));
-        if (!in_array($scheme, ['http', 'https'], true)) {
-            throw new InvalidArgumentException('Only "http" and "https" URLs are supported.');
+        $this->browser->setFollowRedirects(false);
+        try {
+            return $this->browser->request($url, 'GET');
+        } catch (ClientExceptionInterface $exception) {
+            if ($sizeLimitExceeded) {
+                throw $this->createFileTooLargeException();
+            }
+            throw new \RuntimeException('Downloading the source URL failed: ' . $exception->getMessage(), 502, $exception);
+        } finally {
+            if ($originalEngine instanceof CurlEngine) {
+                $this->browser->setRequestEngine($originalEngine);
+            }
         }
+    }
+
+    /**
+     * The same limit as for uploads in the Neos media browser: the smaller of post_max_size and
+     * upload_max_filesize, so a file an editor cannot upload cannot be imported from a URL either.
+     */
+    protected function getMaximumFileSize(): int
+    {
+        return $this->maximumFileSize ??= self::maximumFileSizeFromIniValues(
+            (string)ini_get('post_max_size'),
+            (string)ini_get('upload_max_filesize')
+        );
+    }
+
+    /**
+     * A value of 0 (or below) means "no limit" in php.ini, so it is ignored; if neither value sets a limit,
+     * the fallback applies.
+     */
+    public static function maximumFileSizeFromIniValues(string ...$iniValues): int
+    {
+        $limits = [];
+        foreach ($iniValues as $iniValue) {
+            if ((float)trim($iniValue) > 0) {
+                $limits[] = (int)Files::sizeStringToBytes(trim($iniValue));
+            }
+        }
+        return $limits === [] ? self::FALLBACK_MAXIMUM_FILE_SIZE : min($limits);
+    }
+
+    protected function createFileTooLargeException(): \RuntimeException
+    {
+        return new \RuntimeException(sprintf(
+            'The file at the source URL is larger than the allowed %d bytes and cannot be imported.',
+            $this->getMaximumFileSize()
+        ), 413);
     }
 
     /**

@@ -28,8 +28,15 @@ final class PatchError implements JsonSerializable
 
     private ?string $ref;
 
-    public function __construct(string $message, int $patchIndex, string $operation, ?string $nodeId = null)
+    private ?string $code;
+
+    /**
+     * @param string|null $code A machine-readable reason, e.g. SELECT_VALUE_NOT_ALLOWED. Serialized only when set,
+     *                          so clients that do not know it see the same payload as before.
+     */
+    public function __construct(string $message, int $patchIndex, string $operation, ?string $nodeId = null, ?string $code = null)
     {
+        $this->code = $code;
         $this->message = $message;
         $this->patchIndex = $patchIndex;
         $this->operation = $operation;
@@ -70,17 +77,27 @@ final class PatchError implements JsonSerializable
         return $this->ref;
     }
 
+    public function getCode(): ?string
+    {
+        return $this->code;
+    }
+
     /**
-     * @return array{message: string, patchIndex: int, operation: string, nodeId: string|null, ref: string|null}
+     * @return array{message: string, patchIndex: int, operation: string, nodeId: string|null, ref: string|null, code?: string}
      */
     public function jsonSerialize(): array
     {
-        return [
+        $data = [
             'message' => $this->message,
             'patchIndex' => $this->patchIndex,
             'operation' => $this->operation,
             'nodeId' => $this->nodeId,
             'ref' => $this->ref,
         ];
+        if ($this->code !== null) {
+            $data['code'] = $this->code;
+        }
+
+        return $data;
     }
 }

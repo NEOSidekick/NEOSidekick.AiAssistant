@@ -19,6 +19,8 @@ use Neos\Flow\Annotations as Flow;
  * Since Neos expects just the identifier string for asset properties, this service
  * extracts the identifier from object format if provided.
  *
+ * It also turns an int into a float for float properties, because JSON cannot tell 2.0 from 2.
+ *
  * @Flow\Scope("singleton")
  */
 class PropertyNormalizer
@@ -66,14 +68,19 @@ class PropertyNormalizer
      */
     private function normalizePropertyValue(mixed $value, string $propertyName, NodeType $nodeType): mixed
     {
+        // Get the property type from NodeType configuration using proper API
+        $properties = $nodeType->getProperties();
+        $propertyType = $properties[$propertyName]['type'] ?? null;
+
+        // JSON drops the fraction of whole numbers, so 2.0 arrives as int 2. Float properties take it as 2.0.
+        if (is_int($value) && in_array($propertyType, ['float', 'double'], true)) {
+            return (float)$value;
+        }
+
         // Handle null and non-array values directly
         if (!is_array($value)) {
             return $value;
         }
-
-        // Get the property type from NodeType configuration using proper API
-        $properties = $nodeType->getProperties();
-        $propertyType = $properties[$propertyName]['type'] ?? null;
 
         // Check if this looks like an asset object (has 'identifier' key)
         if (isset($value['identifier']) && is_string($value['identifier'])) {

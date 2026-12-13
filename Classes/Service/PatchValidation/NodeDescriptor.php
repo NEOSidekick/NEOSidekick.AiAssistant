@@ -111,6 +111,29 @@ final class NodeDescriptor
     }
 
     /**
+     * The stored node, or null for a node a createNode patch of the batch declares.
+     */
+    public function getStoredNode(): ?NodeInterface
+    {
+        return $this->storedNode;
+    }
+
+    /**
+     * This node if it is stored, else its nearest stored ancestor. Data sources get it for nodes
+     * that do not exist yet.
+     */
+    public function getNearestStoredNode(): ?NodeInterface
+    {
+        for ($descriptor = $this; $descriptor !== null; $descriptor = $descriptor->getParent()) {
+            if ($descriptor->storedNode !== null) {
+                return $descriptor->storedNode;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The node's parent, or null for a stored node without one.
      */
     public function getParent(): ?self

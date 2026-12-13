@@ -281,6 +281,31 @@ class MediaAssetUploadServiceTest extends TestCase
     }
 
     /**
+     * @return array<string, array{string, string, int}>
+     */
+    public static function iniValuesProvider(): array
+    {
+        return [
+            'the smaller of both' => ['8M', '2M', 2097152],
+            'post_max_size smaller' => ['1G', '64M', 67108864],
+            'plain bytes' => ['1048576', '2097152', 1048576],
+            'post_max_size unlimited' => ['0', '16M', 16777216],
+            'upload_max_filesize unlimited' => ['32M', '0', 33554432],
+            'both unlimited falls back to 20 MiB' => ['0', '0', 20971520],
+            'negative counts as unlimited' => ['-1', '', 20971520],
+        ];
+    }
+
+    /**
+     * @test
+     * @dataProvider iniValuesProvider
+     */
+    public function theMaximumFileSizeIsTheUploadLimitOfPhpIni(string $postMaxSize, string $uploadMaxFilesize, int $expected): void
+    {
+        self::assertSame($expected, MediaAssetUploadService::maximumFileSizeFromIniValues($postMaxSize, $uploadMaxFilesize));
+    }
+
+    /**
      * @param Response|array<string, Response> $responses
      * @param list<string> $requestedUrls
      */

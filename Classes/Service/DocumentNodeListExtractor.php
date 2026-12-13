@@ -124,7 +124,6 @@ class DocumentNodeListExtractor
 
         return [
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            'workspace' => $workspace,
             'dimensions' => $dimensions,
             ...($contentLanguage !== null ? ['contentLanguage' => $contentLanguage] : []),
             'site' => [

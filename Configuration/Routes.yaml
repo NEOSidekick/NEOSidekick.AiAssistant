@@ -89,6 +89,16 @@
   httpMethods: ['POST']
 
 -
+  name:  'Review Path API'
+  uriPattern: 'neosidekick/api/review-path'
+  defaults:
+    '@package':    'NEOSidekick.AiAssistant'
+    '@controller': 'ReviewPathApi'
+    '@action':     'reviewPath'
+    '@format':     'json'
+  httpMethods: ['POST']
+
+-
   name:  'Get Preview API'
   uriPattern: 'neosidekick/api/getpreview'
   defaults:

@@ -1,0 +1,2 @@
+# Not needed in projects that install this package with Composer
+/docs export-ignore

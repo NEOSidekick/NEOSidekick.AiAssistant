@@ -13,6 +13,20 @@ export function activeContentLanguage(
 }
 
 /**
+ * The language a node was read in, from its context path (`path@workspace;language=de,mul`: the
+ * first value is the one shown), or null if the context path names no language.
+ */
+export function nodeContentLanguage(
+    contextPath: string | undefined,
+    configuration: {languageDimensionName?: string}
+): string | null {
+    const dimensions = contextPath?.split(';')[1] ?? '';
+    const dimensionName = configuration.languageDimensionName || 'language';
+    const values = dimensions.split('&').find(dimension => dimension.split('=')[0] === dimensionName)?.split('=')[1];
+    return values ? decodeURIComponent(values.split(',')[0]) : null;
+}
+
+/**
  * The content dimension configuration as the Neos UI holds it (`cr.contentDimensions.byName`),
  * with dimension and preset labels translated: they may be XLIFF ids, and the assistant should
  * get the labels the editor sees in the dimension switcher.

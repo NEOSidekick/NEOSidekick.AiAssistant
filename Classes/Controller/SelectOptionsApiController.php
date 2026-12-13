@@ -184,7 +184,7 @@ class SelectOptionsApiController extends ActionController
         if (is_int($currentValue) && !$configuration->multiple && in_array($configuration->propertyType, ['float', 'double'], true)) {
             $currentValue = (float)$currentValue;
         }
-        $currentValueIsOption = $currentValue !== null && $this->isOption($currentValue, $options, $configuration->multiple);
+        $currentValueIsOption = $isExistingNode && $this->isOption($currentValue, $options, $configuration->multiple);
 
         $needle = mb_strtolower(trim($search));
         if ($needle !== '') {

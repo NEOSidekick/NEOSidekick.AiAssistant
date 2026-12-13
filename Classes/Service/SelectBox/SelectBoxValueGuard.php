@@ -64,7 +64,7 @@ class SelectBoxValueGuard
             if ($existingNode !== null && $existingNode->hasProperty((string)$propertyName) && self::isStoredValue($existingNode->getProperty((string)$propertyName), $value)) {
                 continue;
             }
-            if ($existingNode === null && array_key_exists($propertyName, $defaultValues) && $defaultValues[$propertyName] === $value) {
+            if ($operation === 'createNode' && array_key_exists($propertyName, $defaultValues) && self::isStoredValue($defaultValues[$propertyName], $value)) {
                 continue;
             }
             if (($value === null || $value === '') && ($configuration->allowEmpty || $configuration->hasEmptyOption())) {
@@ -176,8 +176,8 @@ class SelectBoxValueGuard
      */
     private static function isStoredValue(mixed $storedValue, mixed $value): bool
     {
-        if (is_int($storedValue) && is_float($value)) {
-            return (float)$storedValue === $value;
+        if ((is_int($storedValue) || is_float($storedValue)) && (is_int($value) || is_float($value)) && (is_float($storedValue) || is_float($value))) {
+            return (float)$storedValue === (float)$value;
         }
 
         return $storedValue === $value;

@@ -91,6 +91,17 @@ class NodePatchServiceSelectBoxTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function anEmptyStringClearsANumericSelectBoxThatAllowsIt(): void
+    {
+        $this->applyPatches([$this->update(['columns' => 3])]);
+
+        $result = $this->applyPatches([$this->update(['columns' => ''])]);
+
+        self::assertTrue($result->isSuccess(), json_encode($result));
+        self::assertNull($this->getNode()->getProperty('columns'));
+    }
+
+    #[Test]
     public function aLabelIsRefusedWithTheAllowedValues(): void
     {
         $result = $this->applyPatches([$this->update(['layout' => 'Wide'])]);

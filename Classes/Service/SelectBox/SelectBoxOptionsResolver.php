@@ -135,7 +135,8 @@ class SelectBoxOptionsResolver
         }
 
         $ownOptions = $inspector['editorOptions'] ?? [];
-        if (self::isClientEval($ownOptions)) {
+        // Only a whole expression hides the flags; expressions inside are judged with values and data source
+        if (is_string($ownOptions) && self::isClientEval($ownOptions)) {
             return new SelectBoxConfiguration(SelectBoxConfiguration::KIND_UNSUPPORTED, $propertyType, false, false, unsupportedReason: SelectBoxConfiguration::REASON_CLIENT_EVAL);
         }
         if (!is_array($ownOptions)) {
@@ -428,9 +429,13 @@ class SelectBoxOptionsResolver
         foreach ($options as $option) {
             $key = get_debug_type($option['value']) . ':' . var_export($option['value'], true);
             if (isset($seen[$key])) {
+                // The inspector lets the editor pick the value through its enabled entry
+                if ($unique[$seen[$key]]['disabled'] && !$option['disabled']) {
+                    $unique[$seen[$key]] = $option;
+                }
                 continue;
             }
-            $seen[$key] = true;
+            $seen[$key] = count($unique);
             $unique[] = $option;
         }
 

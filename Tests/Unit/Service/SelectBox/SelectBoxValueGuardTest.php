@@ -54,6 +54,7 @@ class SelectBoxValueGuardTest extends TestCase
             ]]]]],
             'columns' => ['type' => 'integer', 'ui' => ['inspector' => ['editor' => self::EDITOR, 'editorOptions' => ['allowEmpty' => true, 'values' => [2 => ['label' => 'Two'], 3 => ['label' => 'Three']]]]]],
             'ratio' => ['type' => 'float', 'ui' => ['inspector' => ['editor' => self::EDITOR, 'editorOptions' => ['values' => ['1.5' => ['label' => 'Wide'], '2' => ['label' => 'Square']]]]]],
+            'scale' => ['type' => 'float', 'defaultValue' => 3, 'ui' => ['inspector' => ['editor' => self::EDITOR, 'editorOptions' => ['values' => ['1' => ['label' => 'One']]]]]],
             'tags' => ['type' => 'array<string>', 'ui' => ['inspector' => ['editor' => self::EDITOR, 'editorOptions' => ['multiple' => true, 'values' => ['a' => ['label' => 'A'], 'b' => ['label' => 'B']]]]]],
             'feed' => ['type' => 'string', 'ui' => ['inspector' => ['editor' => self::EDITOR, 'editorOptions' => ['dataSourceUri' => 'https://api.example.com/feeds']]]],
             'title' => ['type' => 'string'],
@@ -137,6 +138,22 @@ class SelectBoxValueGuardTest extends TestCase
         $this->guard->check(['ratio' => 3.0], $this->nodeType, $node, $node, 0, 'updateNode', 'node-id');
 
         $this->addToAssertionCount(1);
+    }
+
+    public function testAWholeFloatDefaultPassesWhenSentAsFloat(): void
+    {
+        $this->guard->check(['scale' => 3.0], $this->nodeType, null, null, 0, 'createNode', null);
+
+        $this->addToAssertionCount(1);
+    }
+
+    /**
+     * A node created earlier in the batch has no stored node yet, but an update of it is no create.
+     */
+    public function testTheDefaultValueDoesNotPassOnAnUpdateOfANodeCreatedInTheBatch(): void
+    {
+        $this->expectException(PatchFailedException::class);
+        $this->guard->check(['layout' => 'legacy'], $this->nodeType, null, null, 1, 'updateNode', '$teaser');
     }
 
     public function testTheDefaultValueOnlyPassesOnCreate(): void

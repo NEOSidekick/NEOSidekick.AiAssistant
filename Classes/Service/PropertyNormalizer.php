@@ -72,6 +72,10 @@ class PropertyNormalizer
         $propertyType = $properties[$propertyName]['type'] ?? null;
 
         // JSON drops the fraction of whole numbers, so 2.0 arrives as int 2. Float properties take it as 2.0.
+        // An empty number is null; Neos stores null for the empty option of a numeric select box
+        if ($value === '' && in_array($propertyType, ['integer', 'int', 'float', 'double'], true)) {
+            return null;
+        }
         if (is_int($value) && in_array($propertyType, ['float', 'double'], true)) {
             return (float)$value;
         }

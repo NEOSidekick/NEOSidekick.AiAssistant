@@ -52,7 +52,7 @@ class NodePatchServiceSelectBoxTest extends FunctionalTestCase
         $node = $this->getNode();
         self::assertSame('wide', $node->getProperty('layout'));
         self::assertSame(3, $node->getProperty('columns'));
-        self::assertSame(2.0, $node->getProperty('ratio'), 'JSON sends 2.0 as 2; the float property stores 2.0');
+        self::assertEquals(2.0, $node->getProperty('ratio'), 'JSON sends 2.0 as 2; the node data may read the stored 2.0 back as 2');
         self::assertSame('cat-teaser', $node->getProperty('category'));
     }
 

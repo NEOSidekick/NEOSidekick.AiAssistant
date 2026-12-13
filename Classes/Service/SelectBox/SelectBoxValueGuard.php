@@ -61,7 +61,7 @@ class SelectBoxValueGuard
             if ($configuration === null) {
                 continue;
             }
-            if ($existingNode !== null && $existingNode->hasProperty((string)$propertyName) && $existingNode->getProperty((string)$propertyName) === $value) {
+            if ($existingNode !== null && $existingNode->hasProperty((string)$propertyName) && self::sameStoredValue($existingNode->getProperty((string)$propertyName), $value)) {
                 continue;
             }
             if ($existingNode === null && array_key_exists($propertyName, $defaultValues) && $defaultValues[$propertyName] === $value) {
@@ -168,6 +168,19 @@ class SelectBoxValueGuard
             null,
             self::CODE_VALUE_NOT_ALLOWED
         );
+    }
+
+    /**
+     * Strict comparison, except that a whole float is equal to its int: the node data stores
+     * properties as JSON, which may read 2.0 back as 2.
+     */
+    public static function sameStoredValue(mixed $storedValue, mixed $value): bool
+    {
+        if ((is_int($storedValue) || is_float($storedValue)) && (is_int($value) || is_float($value))) {
+            return (float)$storedValue === (float)$value;
+        }
+
+        return $storedValue === $value;
     }
 
     /**

@@ -19,6 +19,7 @@ use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\ContentDimensionResolver;
 use NEOSidekick\AiAssistant\Service\SelectBox\SelectBoxConfiguration;
 use NEOSidekick\AiAssistant\Service\SelectBox\SelectBoxOptionsResolver;
+use NEOSidekick\AiAssistant\Service\SelectBox\SelectBoxValueGuard;
 use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 
 /**
@@ -214,7 +215,13 @@ class SelectOptionsApiController extends ActionController
             return is_array($value) && array_diff(array_map('strval', array_filter($value, 'is_scalar')), $values) === [];
         }
 
-        return in_array($value, $values, true);
+        foreach ($values as $optionValue) {
+            if (SelectBoxValueGuard::sameStoredValue($value, $optionValue)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

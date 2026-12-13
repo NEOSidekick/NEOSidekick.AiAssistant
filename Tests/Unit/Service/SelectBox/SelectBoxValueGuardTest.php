@@ -116,6 +116,17 @@ class SelectBoxValueGuardTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    public function testAWholeFloatReadBackAsIntIsTheCurrentValue(): void
+    {
+        $node = $this->createMock(NodeInterface::class);
+        $node->method('hasProperty')->willReturn(true);
+        $node->method('getProperty')->willReturn(3);
+
+        $this->guard->check(['ratio' => 3.0], $this->nodeType, $node, $node, 0, 'updateNode', 'node-id');
+
+        $this->addToAssertionCount(1);
+    }
+
     public function testTheDefaultValueOnlyPassesOnCreate(): void
     {
         $node = $this->createMock(NodeInterface::class);

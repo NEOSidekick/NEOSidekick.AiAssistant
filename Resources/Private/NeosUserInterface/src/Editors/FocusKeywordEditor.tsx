@@ -6,7 +6,7 @@ import {Button, Icon} from '@neos-project/react-ui-components';
 import {actions, selectors} from '@neos-project/neos-ui-redux-store';
 import {TextField} from '@neos-project/neos-ui-editors';
 
-import {activeContentLanguage, nodeContentLanguage} from "../Service/contentDimensions";
+import {activeContentLanguage, showsActiveDimensions} from "../Service/contentDimensions";
 import "./index.css";
 
 export interface FocusKeywordEditorState {
@@ -17,7 +17,8 @@ export interface FocusKeywordEditorState {
 // The inspector keys editors by node context path and property, and renders only the open tab and
 // groups, so it replaces this editor while a request may still be running (tab switch, or the
 // guest frame finishing a dimension switch). Requests and their results therefore live here, per
-// page, property and language, and not in the state of one editor instance.
+// node context path (node, workspace and dimensions) and property, and not in the state of one
+// editor instance.
 const suggestionsByKey = new Map<string, FocusKeywordEditorState>();
 const listeners = new Set<() => void>();
 
@@ -76,7 +77,7 @@ export default class FocusKeywordEditor extends Component<any> {
 
     private suggestionsKey(): string {
         const {node, identifier, id} = this.props;
-        return JSON.stringify([node?.identifier, identifier ?? id, this.getLanguage()]);
+        return JSON.stringify([node?.contextPath, identifier ?? id]);
     }
 
     private suggestions(): FocusKeywordEditorState {
@@ -84,13 +85,12 @@ export default class FocusKeywordEditor extends Component<any> {
     }
 
     /**
-     * Right after a dimension switch the Neos UI already reports the new dimension as active, while
-     * the inspector and the guest frame still show the page in the previous one until it loaded.
+     * Right after a dimension switch the Neos UI already reports the new dimensions as active, while
+     * the inspector and the guest frame still show the page in the previous ones until it loaded.
      */
-    private showsPageOfActiveDimension(): boolean {
-        const {node, frontendConfiguration} = this.props;
-        const language = nodeContentLanguage(node?.contextPath, frontendConfiguration);
-        return language === null || language === this.getLanguage();
+    private showsPageOfActiveDimensions(): boolean {
+        const {node, activeContentDimensions} = this.props;
+        return showsActiveDimensions(node?.contextPath, activeContentDimensions);
     }
 
     renderIcon(loading: boolean) {
@@ -107,7 +107,8 @@ export default class FocusKeywordEditor extends Component<any> {
     }
 
     private async fetchSuggestions(retries = 3): Promise<void> {
-        if (!this.showsPageOfActiveDimension() || this.suggestions().suggestionsState !== 'none') {
+        const previous = this.suggestions();
+        if (!this.showsPageOfActiveDimensions() || previous.suggestionsState === 'is-loading') {
             return;
         }
         // Read everything now: the inspector may replace this editor before the request returns.
@@ -116,16 +117,27 @@ export default class FocusKeywordEditor extends Component<any> {
         const sidekickArguments = options.arguments ?? {};
         const language = this.getLanguage();
         const key = this.suggestionsKey();
+        // The page content is read from the guest frame, which may show another page meanwhile.
+        const documentNodeContextPath = contentService.getCurrentDocumentNode()?.contextPath;
+        const pageChanged = () => contentService.getCurrentDocumentNode()?.contextPath !== documentNodeContextPath;
         setSuggestions(key, {suggestionsState: 'is-loading', suggestions: []});
         try {
             let generatedValue;
             for (let attempt = 0; attempt <= retries; attempt++) {
                 // Process SidekickClientEval und ClientEval
                 let userInput = await contentService.processObjectWithClientEval(sidekickArguments, node, parentNode);
+                if (pageChanged()) {
+                    setSuggestions(key, previous);
+                    return;
+                }
                 // Map to external format
                 // @ts-ignore
                 userInput = Object.keys(userInput).map((identifier: string) => ({'identifier': identifier, 'value': userInput[identifier]}));
                 generatedValue = await externalService.generate(module, language, userInput);
+                if (pageChanged()) {
+                    setSuggestions(key, previous);
+                    return;
+                }
                 if (Array.isArray(generatedValue) && generatedValue.length > 0) {
                     break;
                 }
@@ -140,10 +152,7 @@ export default class FocusKeywordEditor extends Component<any> {
                 suggestions: generatedValue
             });
         } catch (e) {
-            setSuggestions(key, {
-                suggestionsState: 'none',
-                suggestions: []
-            });
+            setSuggestions(key, previous);
             addFlashMessage(e?.code ?? e?.message, e?.code ? i18nRegistry.translate('NEOSidekick.AiAssistant:Error:' + e.code, e.message, {0: e.externalMessage}) : e.message, e?.severity ?? 'error')
         }
     }
@@ -159,22 +168,21 @@ export default class FocusKeywordEditor extends Component<any> {
                 <div>
                     <TextField {...this.props}/>
                 </div>
-                {(suggestionsState === 'none' || suggestionsState === 'is-loading') &&
-                    <div style={{marginTop: '5px'}}>
-                        <Button
-                            className="neosidekick__editor__generate-button"
-                            size="regular"
-                            icon={suggestionsState === 'is-loading' ? 'hourglass' : 'magic'}
-                            style="neutral"
-                            hoverStyle="clean"
-                            disabled={suggestionsState === 'is-loading' || !this.showsPageOfActiveDimension()}
-                            onClick={() => this.fetchSuggestions()}
-                        >
-                            {i18nRegistry.translate('NEOSidekick.AiAssistant:Main:calculateWithSidekick', 'Calculate with Sidekick')}&nbsp;
-                            {this.renderIcon(suggestionsState === 'is-loading')}
-                        </Button>
-                    </div>
-                }
+                {/* Also shown with suggestions, to calculate them again, e.g. after the page content changed */}
+                <div style={{marginTop: '5px'}}>
+                    <Button
+                        className="neosidekick__editor__generate-button"
+                        size="regular"
+                        icon={suggestionsState === 'is-loading' ? 'hourglass' : 'magic'}
+                        style="neutral"
+                        hoverStyle="clean"
+                        disabled={suggestionsState === 'is-loading' || !this.showsPageOfActiveDimensions()}
+                        onClick={() => this.fetchSuggestions()}
+                    >
+                        {i18nRegistry.translate('NEOSidekick.AiAssistant:Main:calculateWithSidekick', 'Calculate with Sidekick')}&nbsp;
+                        {this.renderIcon(suggestionsState === 'is-loading')}
+                    </Button>
+                </div>
                 {suggestionsState === 'loaded' &&
                     <div style={{padding: '1rem', background: 'gray'}}>
                         {i18nRegistry.translate('NEOSidekick.AiAssistant:Editors.FocusKeywordEditor:suggestionsIntro', `Our page content analysis points one of the following phrases as focus keyword. If this does not fit at all, customising the text for SEO could be helpful.`)}

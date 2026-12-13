@@ -13,17 +13,32 @@ export function activeContentLanguage(
 }
 
 /**
- * The language a node was read in, from its context path (`path@workspace;language=de,mul`: the
- * first value is the one shown), or null if the context path names no language.
+ * The dimension values a node was read in, from its context path
+ * (`path@workspace;country=ch&language=de_CH,de`: the first value is the one shown, the others are
+ * fallbacks), or null if the context path names no dimensions. Neos does not URL-encode it.
  */
-export function nodeContentLanguage(
+export function nodeDimensionValues(contextPath: string | undefined): Record<string, string[]> | null {
+    const dimensions = contextPath?.split(';')[1];
+    if (!dimensions) {
+        return null;
+    }
+    return Object.fromEntries(dimensions.split('&').map(dimension => {
+        const [name, values = ''] = dimension.split('=');
+        return [name, values.split(',')];
+    }));
+}
+
+/**
+ * Whether a node is in the active content dimensions. Right after a dimension switch the Neos UI
+ * already reports the new dimensions as active while it still shows the node in the previous ones.
+ * A context path that names no dimensions counts as matching.
+ */
+export function showsActiveDimensions(
     contextPath: string | undefined,
-    configuration: {languageDimensionName?: string}
-): string | null {
-    const dimensions = contextPath?.split(';')[1] ?? '';
-    const dimensionName = configuration.languageDimensionName || 'language';
-    const values = dimensions.split('&').find(dimension => dimension.split('=')[0] === dimensionName)?.split('=')[1];
-    return values ? decodeURIComponent(values.split(',')[0]) : null;
+    activeContentDimensions: Record<string, string[] | undefined>
+): boolean {
+    const dimensionValues = nodeDimensionValues(contextPath);
+    return dimensionValues === null || Object.entries(dimensionValues).every(([name, values]) => activeContentDimensions[name]?.[0] === values[0]);
 }
 
 /**

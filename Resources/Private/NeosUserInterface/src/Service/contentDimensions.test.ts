@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {activeContentLanguage, translateContentDimensionLabels} from './contentDimensions';
+import {activeContentLanguage, nodeDimensionValues, showsActiveDimensions, translateContentDimensionLabels} from './contentDimensions';
 
 describe('translateContentDimensionLabels', () => {
     const translations: Record<string, string> = {
@@ -64,5 +64,50 @@ describe('activeContentLanguage', () => {
 
     it('falls back to the default language when the language dimension has no value', () => {
         expect(activeContentLanguage({language: []}, {defaultLanguage: 'en'})).toBe('en');
+    });
+});
+
+// A Neos 8 context path: `path@workspace;dimension=value,fallback&dimension=value`. Neos does
+// not URL-encode it.
+describe('nodeDimensionValues', () => {
+    it('reads the dimension values with their fallbacks', () => {
+        expect(nodeDimensionValues('/sites/example/home@user-editor;language=de_CH,de')).toEqual({language: ['de_CH', 'de']});
+    });
+
+    it('reads every dimension', () => {
+        expect(nodeDimensionValues('/sites/example/home@user-editor;country=ch&language=de_CH,de')).toEqual({country: ['ch'], language: ['de_CH', 'de']});
+    });
+
+    it('reads dimensions with custom names', () => {
+        expect(nodeDimensionValues('/sites/example/home@user-editor;lang=fr')).toEqual({lang: ['fr']});
+    });
+
+    it('reads values as they are', () => {
+        expect(nodeDimensionValues('/sites/example/home@user-editor;language=100%,de')).toEqual({language: ['100%', 'de']});
+    });
+
+    it('returns null when the context path names no dimensions', () => {
+        expect(nodeDimensionValues(undefined)).toBeNull();
+        expect(nodeDimensionValues('/sites/example/home@user-editor')).toBeNull();
+    });
+});
+
+describe('showsActiveDimensions', () => {
+    it('accepts a node in the active dimensions', () => {
+        expect(showsActiveDimensions('/sites/example/home@user-editor;country=ch&language=de_CH,de', {country: ['ch'], language: ['de_CH', 'de']})).toBe(true);
+    });
+
+    it('refuses a node in another value of any dimension', () => {
+        expect(showsActiveDimensions('/sites/example/home@user-editor;country=ch&language=de', {country: ['at'], language: ['de']})).toBe(false);
+        expect(showsActiveDimensions('/sites/example/home@user-editor;lang=de', {lang: ['en']})).toBe(false);
+    });
+
+    it('accepts nodes without dimensions and context paths it cannot read', () => {
+        expect(showsActiveDimensions('/sites/example/home@user-editor', {})).toBe(true);
+        expect(showsActiveDimensions(undefined, {language: ['de']})).toBe(true);
+    });
+
+    it('does not throw for values that are not URL-encoded', () => {
+        expect(showsActiveDimensions('/sites/example/home@user-editor;language=100%,de', {language: ['100%']})).toBe(true);
     });
 });

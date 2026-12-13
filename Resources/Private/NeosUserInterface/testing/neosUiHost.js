@@ -60,11 +60,16 @@ const get = (path, subject) => {
  * BackendServiceController: every request is computed when it is made and answered when the
  * test says so, so tests can reorder responses. Node data is shaped like PAGE_TREE output
  * (no isFullyLoaded, children with role "document"). As in Neos 9, a node's `contextPath` is
- * its serialized node address, which a move does not change.
+ * its serialized node address, which a move does not change. The content below the pages
+ * answers the content queries (`get`, `children`, `find`) at once, fully loaded like Neos
+ * renders them.
  */
-export function createContentRepository({workspaceName, dimensionSpacePoint, pages}) {
+export function createContentRepository({workspaceName, dimensionSpacePoint, pages, content = {}}) {
     // pages: {path: identifier}, e.g. '/sites/example/a'
     let byPath = {...pages};
+    // content: {path: {identifier, nodeType, properties}}, the content collections and content
+    // nodes below the pages, e.g. '/sites/example/a/main/text'
+    let contentByPath = {...content};
     const pending = [];
     const address = identifier => JSON.stringify({contentRepositoryId: 'default', workspaceName, dimensionSpacePoint, aggregateId: identifier});
     const contextPath = path => address(byPath[path]);
@@ -81,10 +86,56 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
             .filter(candidate => parentPath(candidate) === path)
             .map(child => ({contextPath: contextPath(child), nodeType: 'Neos.Neos:Document', role: 'document'})),
     });
+    const contentChildPaths = path => Object.keys(contentByPath).filter(candidate => parentPath(candidate) === path);
+    const identifierOf = path => byPath[path] || contentByPath[path]?.identifier;
+    const contentAddress = path => address(identifierOf(path));
+    /** The path of the node with the given address, or undefined if it does not exist. */
+    const pathOf = nodeAddress => {
+        const serialized = typeof nodeAddress === 'object' ? nodeAddress.contextPath : nodeAddress;
+        return [...Object.keys(byPath), ...Object.keys(contentByPath)].find(path => contentAddress(path) === serialized);
+    };
+    /**
+     * A node as a plain FlowQuery `get()` returns it (NodeInfoHelper::renderNodeWithPropertiesAndChildrenInformation):
+     * fully loaded, with all properties and its document and content children.
+     */
+    const renderFull = path => {
+        const children = [
+            ...Object.keys(byPath).filter(candidate => parentPath(candidate) === path)
+                .map(child => ({contextPath: contentAddress(child), nodeType: 'Neos.Neos:Document', role: 'document'})),
+            ...contentChildPaths(path).map(child => ({contextPath: contentAddress(child), nodeType: contentByPath[child].nodeType, role: 'content'})),
+        ];
+        if (byPath[path]) {
+            return {...render(path), isFullyLoaded: true, children};
+        }
+        const {identifier, nodeType, properties = {}} = contentByPath[path];
+        return {
+            contextPath: address(identifier),
+            identifier,
+            name: path.split('/').pop(),
+            nodeType,
+            label: properties.title || path.split('/').pop(),
+            parent: contentAddress(parentPath(path)),
+            properties,
+            isFullyLoaded: true,
+            children,
+        };
+    };
+    const contentDescendantPaths = path => contentChildPaths(path).flatMap(child => [child, ...contentDescendantPaths(child)]);
+    // Addresses that do not resolve are ignored, as in flowQueryAction.
+    const resolve = contextPaths => [contextPaths].flat().map(pathOf).filter(Boolean);
     const repository = {
         address,
         contextPath,
         render,
+        renderFull,
+        /** What the Neos UI holds for the content of a page once the guest frame loaded it. */
+        renderContentOf: path => Object.fromEntries([path, ...contentDescendantPaths(path)].map(candidate => [contentAddress(candidate), renderFull(candidate)])),
+        /** Content queries (FlowQuery `get`, `children`, `find` with a node type filter), in order. */
+        contentRequests: [],
+        /** Creates or replaces a content node, like a write of the agent. */
+        putContent(path, node) {
+            contentByPath[path] = node;
+        },
         renderAll: () => Object.keys(byPath).map(render),
         treeRequests: [],
         workspaceInfoRequests: 0,
@@ -92,6 +143,7 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
         extraTreeNodes: [],
         remove(path) {
             byPath = Object.fromEntries(Object.entries(byPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
+            contentByPath = Object.fromEntries(Object.entries(contentByPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
         },
         move(path, newParentPath) {
             const newPath = newParentPath + '/' + path.split('/').pop();
@@ -136,8 +188,24 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
                             return promise;
                         },
                     }),
+                    get: async () => {
+                        repository.contentRequests.push({operation: 'get', contextPaths});
+                        return resolve(contextPaths).map(renderFull);
+                    },
+                    children: filter => ({
+                        get: async () => {
+                            repository.contentRequests.push({operation: 'children', contextPaths, filter});
+                            return resolve(contextPaths).flatMap(contentChildPaths).map(renderFull);
+                        },
+                    }),
                     find: selector => ({
-                        get: async () => Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render),
+                        get: async () => {
+                            if (selector.startsWith('[')) {
+                                repository.contentRequests.push({operation: 'find', contextPaths, filter: selector});
+                                return resolve(contextPaths).flatMap(contentDescendantPaths).map(renderFull);
+                            }
+                            return Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render);
+                        },
                     }),
                 }),
             }),

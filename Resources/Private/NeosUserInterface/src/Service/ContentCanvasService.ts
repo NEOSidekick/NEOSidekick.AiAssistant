@@ -78,6 +78,8 @@ export class ContentCanvasService {
     private documentNodeTreeRefresh: number = 0;
     /** A write changed the open document; the canvas reloads once the tree shows it still exists. */
     private contentCanvasReloadPending: boolean = false;
+    /** Counts the content refreshes of the open document; only the newest one is applied. */
+    private documentContentRefresh: number = 0;
 
     constructor(globalRegistry: SynchronousMetaRegistry<any>, store: Store, iFrameApiService: IFrameApiService, nodeTreeConfiguration?: NodeTreeConfiguration) {
         this.globalRegistry = globalRegistry;
@@ -343,6 +345,7 @@ export class ContentCanvasService {
         if (!nodeMap || !siteNodeContextPath || !documentNodeContextPath) {
             if (reloadContentCanvas) {
                 this.reloadContentCanvas();
+                this.reloadDocumentContent(this.store.getState()?.cr?.nodes?.documentNode);
             }
             return;
         }
@@ -353,6 +356,7 @@ export class ContentCanvasService {
         if (nodeMap[documentNodeContextPath]) {
             if (reloadContentCanvas) {
                 this.reloadContentCanvas();
+                this.reloadDocumentContent(documentNodeContextPath);
             }
             return;
         }
@@ -376,6 +380,85 @@ export class ContentCanvasService {
         }
         this.store.dispatch(actions.UI.ContentCanvas.setSrc(target.uri));
         this.store.dispatch(actions.CR.Nodes.setDocumentNode(target.contextPath));
+    }
+
+    /**
+     * Loads the open document and all its content collections and content nodes, with the same
+     * queries as the Neos UI's own content tree reload (neos-ui-sagas UI/ContentTree reloadTree),
+     * and puts them into the store. Content nodes that no longer exist are removed.
+     *
+     * The canvas reload alone leaves the content tree stale: on init the guest frame only loads
+     * the nodes the store does not hold fully loaded yet, so a content collection keeps its old
+     * list of children and a content node its old properties. The nodes come fully loaded, so
+     * MERGE replaces their lists of children. The focus stays unless its node was removed, which
+     * is what Neos does when the editor deletes the focused node.
+     */
+    private async reloadDocumentContent(documentNodeContextPath?: string | null): Promise<void> {
+        if (!documentNodeContextPath) {
+            return;
+        }
+        const refresh = ++this.documentContentRefresh;
+        // The content the store holds now; nodes the editor adds while the request runs stay.
+        const previousContentNodes = this.collectContentNodeContextPaths(documentNodeContextPath);
+        try {
+            const {q} = backend.get();
+            const filter = this.contentNodeTypeFilter();
+            const self: TreeNode[] = await q(documentNodeContextPath).get();
+            const directChildNodes: TreeNode[] = await q(documentNodeContextPath).children(filter).get();
+            const descendantNodes: TreeNode[] = directChildNodes.length > 0
+                ? await q(directChildNodes.map(node => node.contextPath)).find(filter).get()
+                : [];
+            if (refresh !== this.documentContentRefresh || this.store.getState()?.cr?.nodes?.documentNode !== documentNodeContextPath) {
+                return;
+            }
+            const nodeMap = [...self, ...directChildNodes, ...descendantNodes].reduce((map: Record<string, TreeNode>, node) => {
+                map[node.contextPath] = node;
+                return map;
+            }, {});
+            if (!nodeMap[documentNodeContextPath]) {
+                return;
+            }
+            this.store.dispatch(actions.CR.Nodes.merge(nodeMap));
+
+            const removedNodes = previousContentNodes.filter(contextPath => !nodeMap[contextPath]);
+            const focusedNodes: string[] = this.store.getState()?.cr?.nodes?.focused?.contextPaths || [];
+            if (focusedNodes.some(contextPath => removedNodes.includes(contextPath))) {
+                this.store.dispatch(actions.CR.Nodes.unFocus());
+            }
+            removedNodes.forEach(contextPath => this.store.dispatch(actions.CR.Nodes.remove(contextPath)));
+        } catch (error) {
+            console.error('Could not refresh the content of the open Neos document after NEOSidekick content update.', error);
+        }
+    }
+
+    /** The content collections and content nodes below the document, as the store lists them. */
+    private collectContentNodeContextPaths(documentNodeContextPath: string): string[] {
+        const byContextPath = this.store.getState()?.cr?.nodes?.byContextPath || {};
+        const collected: string[] = [];
+        const visit = (contextPath: string) => {
+            (byContextPath[contextPath]?.children || []).forEach((child: {contextPath?: string, role?: string}) => {
+                if (child?.role === 'document' || typeof child?.contextPath !== 'string' || collected.includes(child.contextPath)) {
+                    return;
+                }
+                collected.push(child.contextPath);
+                visit(child.contextPath);
+            });
+        };
+        visit(documentNodeContextPath);
+        return collected;
+    }
+
+    /** The FlowQuery filter of the Neos UI content tree: content collections and content. */
+    private contentNodeTypeFilter(): string {
+        let nodeTypesRegistry: any;
+        try {
+            nodeTypesRegistry = this.globalRegistry.get('@neos-project/neos-ui-contentrepository');
+        } catch {
+            nodeTypesRegistry = undefined;
+        }
+        const role = (name: string, fallback: string): string =>
+            (typeof nodeTypesRegistry?.getRole === 'function' && nodeTypesRegistry.getRole(name)) || fallback;
+        return `[instanceof ${role('contentCollection', 'Neos.Neos:ContentCollection')}],[instanceof ${role('content', 'Neos.Neos:Content')}]`;
     }
 
     private reloadContentCanvas(): void {

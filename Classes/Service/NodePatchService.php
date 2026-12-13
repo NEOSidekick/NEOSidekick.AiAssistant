@@ -173,7 +173,7 @@ class NodePatchService
             $this->patchValidator->validatePatches($patches, $context);
         } catch (PatchFailedException $e) {
             return PatchResult::failure(
-                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId()),
+                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId(), $e->getErrorCode()),
                 false
             );
         }
@@ -206,7 +206,7 @@ class NodePatchService
             $this->rollbackAndDiscardPendingChanges();
 
             return PatchResult::failure(
-                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId()),
+                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId(), $e->getErrorCode()),
                 true
             );
         } catch (\Exception $e) {

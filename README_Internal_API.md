@@ -126,6 +126,7 @@ user** and works in their personal workspace, for reading and for writing (see
 | `/neosidekick/api/upload-media-asset` | POST | Upload media asset from remote URL |
 | `/neosidekick/api/apply-patches` | POST | Apply atomic patches (create, update, move, delete nodes) |
 | `/neosidekick/api/review-path` | POST | Return the path of the workspace review for a set of pages |
+| `/neosidekick/api/select-options` | GET | List the values the inspector offers for a select box of a node (since 3.2.0) |
 | `/neosidekick/api/whoami` | GET | Return the identity the Bearer token resolves to |
 | `/neosidekick/api/getpreview` | GET | Return a signed, short-lived preview URL for a document node |
 | `/neosidekick/api/agentic/refresh-token` | POST | Exchange an opaque refresh token for a fresh JWT (**anonymous**) |
@@ -1255,6 +1256,7 @@ When a patch fails, all changes are rolled back:
 | `error.operation` | string | Operation of the failing patch (`unknown` if the patch could not be parsed) |
 | `error.nodeId` | string\|null | The node UUID the failing patch anchored on, if any. **Always a UUID or `null`, never a `$…` alias** |
 | `error.ref` | string\|null | The batch-local reference the failing patch anchored on, exactly as sent (`$acc` or `$acc/main`); `null` when the patch used a UUID or no anchor is involved |
+| `error.code` | string | Only for refusals the agent can act on (since 3.2.0): `SELECT_VALUE_NOT_ALLOWED` (not an option of the select box; the message lists up to 20 allowed values), `SELECT_EDITOR_ONLY` (the options are computed in the browser; leave the property out), `SELECT_OPTIONS_UNAVAILABLE` (a data source failed or the editor may not use data sources) |
 | `rollbackPerformed` | bool | `true`: the transaction was opened and rolled back. `false`: the request was refused during validation and nothing was attempted. In both cases nothing was written |
 
 A reference failure, refused before the transaction:
@@ -1282,6 +1284,7 @@ A reference failure, refused before the transaction:
 - All patches are executed within a single database transaction, in request order; patches are never reordered
 - If any patch fails, all previous changes are rolled back and discarded; nothing of the batch is written, not even by the end-of-request persist (`rollbackPerformed: true`)
 - All patches are validated before the transaction opens (node existence, batch-local references, child constraints, and properties using the `Flowpack.NodeTemplates` PropertiesProcessor); the first error refuses the whole request (`rollbackPerformed: false`)
+- Select-box properties (`SelectBoxEditor`) only take the values the inspector offers the editor, computed for the node (a new node: for its parent) the way [Select Options API](#9-select-options-api) lists them. The node's current value, the node type's default on `createNode`, `null`/`""` when the select box allows an empty value and `[]` for a multiple select box always pass. A whole number for a `float` property is stored as float
 - On installs with `Neos.Neos.eventLog.enabled: true` (off by default), a rolled-back batch may still leave `Node.Updated` rows in the event log, because the event log collects the changed nodes in memory and materialises them at the end of the request; this is accepted — no node data is written
 
 ### Workspace Limitations
@@ -1381,7 +1384,78 @@ The workspace name appears only inside `reviewPath`, where the review module nee
 
 ---
 
-## 9. Backend Service API
+## 9. Select Options API
+
+Lists the values an editor can choose for a select-box property in the Neos inspector, including the options a data source computes for the node. Since 3.2.0.
+
+The options are looked up by node and property, never by data-source identifier: the agent gets what the inspector shows for that node and cannot run a data source with arguments of its own. Data sources run as the token's user and need the privilege `Neos.Neos:Backend.DataSource`.
+
+### Endpoint
+
+```
+GET /neosidekick/api/select-options
+```
+
+### Query Parameters
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `propertyName` | yes | The select-box property |
+| `nodeId` | one of | The node whose options are listed |
+| `parentNodeId` + `nodeType` | one of | For a node not created yet: the node it will be created in, and its node type |
+| `workspace` | no | Empty or the token user's personal workspace; see [Workspace](#workspace) |
+| `dimensions` | no | JSON-encoded dimensions, e.g. `{"language":["de"]}` |
+| `search` | no | Case-insensitive part of a label or value |
+| `limit` | no | Most options returned; default 100, at most 500 |
+
+### Response
+
+```json
+{
+  "nodeId": "uuid-123",
+  "parentNodeId": null,
+  "nodeType": "Vendor.Site:Content.Teaser",
+  "propertyName": "category",
+  "source": "dataSource",
+  "multiple": false,
+  "allowEmpty": false,
+  "valueType": "string",
+  "currentValue": "news",
+  "currentValueIsOption": true,
+  "totalCount": 2,
+  "returnedCount": 2,
+  "truncated": false,
+  "options": [
+    {"value": "news", "label": "News", "group": "Topics", "icon": null, "disabled": false},
+    {"value": "archive", "label": "Archive", "group": null, "icon": null, "disabled": true}
+  ]
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `source` | `static` (`editorOptions.values`) or `dataSource` |
+| `valueType` | The property type. Option values are converted the way Neos stores them: integers for `integer`, floats for `float`, booleans for `boolean`, strings for multiple select boxes and every other type; `null` stands for the empty option of an `integer` or `float` select box |
+| `currentValue` | The node's value; `null` for a node not created yet |
+| `options[].disabled` | Shown in the inspector but not selectable; apply-patches refuses it |
+
+### Error Responses
+
+Errors are `{"error": "...", "code": "...", "message": "..."}`:
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | – | Missing or invalid parameters |
+| 403 | `DATA_SOURCE_FORBIDDEN` | The user may not use data sources |
+| 403 | – | A workspace other than the user's own; see [Workspace](#workspace) |
+| 404 | `NODE_NOT_FOUND` | The node does not exist or the user cannot see it |
+| 422 | `UNKNOWN_NODE_TYPE`, `UNKNOWN_PROPERTY`, `NOT_A_SELECT_BOX` | Not a select box with options |
+| 422 | `UNSUPPORTED_SOURCE` | The options are computed in the browser (`ClientEval:` or a `dataSourceUri` outside `/neos/service/data-source/`); only the editor can choose the value |
+| 422 | `UNKNOWN_DATA_SOURCE`, `DATA_SOURCE_FAILED` | The configured data source is missing or threw |
+
+---
+
+## 10. Backend Service API
 
 Internal service endpoint for the Neos backend UI integration. Used by the NEOSidekick backend module.
 

@@ -71,3 +71,63 @@
   childNodes:
     intro:
       type: 'NEOSidekick.AiAssistant.Testing:Text'
+'NEOSidekick.AiAssistant.Testing:SelectBoxes':
+  superTypes:
+    'Neos.Neos:Content': true
+  properties:
+    layout:
+      type: string
+      defaultValue: legacy
+      ui:
+        inspector:
+          editor: 'Neos.Neos/Inspector/Editors/SelectBoxEditor'
+          editorOptions:
+            values:
+              wide:
+                label: 'Wide'
+              narrow:
+                label: 'Narrow'
+              old:
+                label: 'Old'
+                disabled: true
+    columns:
+      type: integer
+      ui:
+        inspector:
+          editor: 'Neos.Neos/Inspector/Editors/SelectBoxEditor'
+          editorOptions:
+            allowEmpty: true
+            values:
+              2:
+                label: 'Two'
+              3:
+                label: 'Three'
+    ratio:
+      type: float
+      ui:
+        inspector:
+          editor: 'Neos.Neos/Inspector/Editors/SelectBoxEditor'
+          editorOptions:
+            values:
+              '1.5':
+                label: 'Wide'
+              '2':
+                label: 'Square'
+    category:
+      type: string
+      ui:
+        inspector:
+          editor: 'Neos.Neos/Inspector/Editors/SelectBoxEditor'
+          editorOptions:
+            dataSourceIdentifier: 'neosidekick-testing-categories'
+            dataSourceAdditionalData:
+              prefix: 'cat'
+    feed:
+      type: string
+      ui:
+        inspector:
+          editor: 'Neos.Neos/Inspector/Editors/SelectBoxEditor'
+          editorOptions:
+            dataSourceUri: 'https://api.example.com/feeds'
+    title:
+      type: string

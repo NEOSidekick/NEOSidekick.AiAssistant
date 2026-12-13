@@ -49,6 +49,16 @@
   httpMethods: ['GET']
 
 -
+  name:  'Select Options API'
+  uriPattern: 'neosidekick/api/select-options'
+  defaults:
+    '@package':    'NEOSidekick.AiAssistant'
+    '@controller': 'SelectOptionsApi'
+    '@action':     'index'
+    '@format':     'json'
+  httpMethods: ['GET']
+
+-
   name:  'Search Media Assets API'
   uriPattern: 'neosidekick/api/search-media-assets'
   defaults:

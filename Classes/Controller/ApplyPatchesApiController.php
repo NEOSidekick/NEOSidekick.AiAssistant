@@ -11,6 +11,7 @@ use NEOSidekick\AiAssistant\Dto\Patch\PatchError;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
+use NEOSidekick\AiAssistant\Service\SelectBox\SelectBoxOptionsResolver;
 use NEOSidekick\AiAssistant\Service\WorkspaceReviewPathBuilder;
 use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 
@@ -31,6 +32,12 @@ class ApplyPatchesApiController extends ActionController
      * @var NodePatchService
      */
     protected $patchService;
+
+    /**
+     * @Flow\Inject
+     * @var SelectBoxOptionsResolver
+     */
+    protected $selectBoxOptionsResolver;
 
     /**
      * @Flow\Inject
@@ -128,6 +135,9 @@ class ApplyPatchesApiController extends ActionController
         $dimensions = $data['dimensions'] ?? [];
         $sourceDimensions = $data['sourceDimensions'] ?? [];
         $patches = $data['patches'];
+
+        // Data sources checked by the select-box guard may build URIs, as in the Neos UI
+        $this->selectBoxOptionsResolver->setControllerContext($this->controllerContext);
 
         // Apply the patches
         $result = $this->patchService->applyPatches(

@@ -353,7 +353,8 @@ export default class AiModal extends PureComponent<AiModalProps, AiModalState> {
 
         const {customPrompt} = this.state;
         const {fullText, selectedText} = this.props;
-        const formattingOptionsConfig = this.getPropertyConfiguration().ui?.inline?.editorOptions?.formatting;
+        // A property may be inline editable without a `ui.inline` block. Neos then allows no formatting.
+        const formattingOptionsConfig = this.getPropertyConfiguration()?.ui?.inline?.editorOptions?.formatting ?? {};
         const allowedMarkdownFormattingOptions = Object.keys(formattingOptionsConfig).filter(i => formattingOptionsConfig[i]).map(option => {
             return {
                 'a': 'link',

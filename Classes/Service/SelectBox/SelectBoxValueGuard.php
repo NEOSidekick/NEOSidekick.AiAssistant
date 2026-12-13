@@ -64,7 +64,7 @@ class SelectBoxValueGuard
             if ($existingNode !== null && $existingNode->hasProperty((string)$propertyName) && self::sameStoredValue($existingNode->getProperty((string)$propertyName), $value)) {
                 continue;
             }
-            if ($existingNode === null && array_key_exists($propertyName, $defaultValues) && $defaultValues[$propertyName] === $value) {
+            if ($operation === 'createNode' && array_key_exists($propertyName, $defaultValues) && self::sameStoredValue($defaultValues[$propertyName], $value)) {
                 continue;
             }
             if (($value === null || $value === '') && ($configuration->allowEmpty || $configuration->hasEmptyOption())) {

@@ -77,6 +77,8 @@ class SelectBoxOptionsResolverTest extends TestCase
             'double alias' => ['double', $values(['0.5' => ['label' => 'Half']]), [0.5]],
             'options without label are not offered' => ['string', $values(['a' => ['label' => 'A'], 'b' => null, 'c' => ['label' => ''], 'd' => []]), ['a']],
             'disabled options are not offered' => ['string', $values(['a' => ['label' => 'A'], 'b' => ['label' => 'B', 'disabled' => true]]), ['a']],
+            'a disabled duplicate does not hide the enabled entry' => ['string', $values(['a' => ['label' => 'A', 'disabled' => true], 'b' => ['label' => 'Also A', 'value' => 'a']]), ['a']],
+            'an expression in another editor option keeps the values' => ['string', $values(['a' => ['label' => 'A']], ['placeholder' => 'ClientEval: "Choose"']), ['a']],
             'an explicit value replaces the key' => ['string', $values(['a' => ['label' => 'A', 'value' => 'alpha']]), ['alpha']],
             'duplicates collapse' => ['integer', $values([2 => ['label' => 'Two'], '2.0' => ['label' => 'Also two']]), [2]],
             'multiple keeps keys as strings' => ['array<string>', $values(['a' => ['label' => 'A'], 2 => ['label' => 'Two']], ['multiple' => true]), ['a', '2'], true],
@@ -138,6 +140,40 @@ class SelectBoxOptionsResolverTest extends TestCase
                 null,
                 ['flag' => 'true', 'count' => '3', 'nested' => ['off' => 'false']],
             ],
+        ];
+    }
+
+    public function testClientEvalValuesKeepTheFlagsOfTheSelectBox(): void
+    {
+        $configuration = $this->resolver->configurationFromInspector('array<string>', ['editor' => self::EDITOR, 'editorOptions' => ['multiple' => true, 'allowEmpty' => true, 'values' => 'ClientEval: {}']]);
+
+        self::assertSame(SelectBoxConfiguration::KIND_UNSUPPORTED, $configuration?->kind);
+        self::assertTrue($configuration?->multiple);
+        self::assertTrue($configuration?->allowEmpty);
+    }
+
+    /**
+     * @param array<mixed> $values
+     * @dataProvider emptyOptionCases
+     */
+    public function testAnEmptyOptionCountsByItsEffectiveValue(array $values, bool $expected): void
+    {
+        $configuration = $this->resolver->configurationFromInspector('string', ['editor' => self::EDITOR, 'editorOptions' => ['values' => $values]]);
+
+        self::assertSame($expected, $configuration?->hasEmptyOption());
+    }
+
+    /**
+     * @return array<string, array<mixed>>
+     */
+    public static function emptyOptionCases(): array
+    {
+        return [
+            'the "" key' => [['' => ['label' => 'None'], 'a' => ['label' => 'A']], true],
+            'an empty own value' => [['none' => ['label' => 'None', 'value' => ''], 'a' => ['label' => 'A']], true],
+            'the "" key with another value' => [['' => ['label' => 'Default', 'value' => 'default']], false],
+            'a disabled empty option' => [['' => ['label' => 'None', 'disabled' => true], 'a' => ['label' => 'A']], false],
+            'an empty option without label' => [['' => [], 'a' => ['label' => 'A']], false],
         ];
     }
 

@@ -47,6 +47,21 @@ final class SelectBoxConfiguration
      */
     public function hasEmptyOption(): bool
     {
-        return $this->kind === self::KIND_STATIC && array_key_exists('', $this->values);
+        if ($this->kind !== self::KIND_STATIC) {
+            return false;
+        }
+        // An option whose own value is empty, or the "" key without a value of its own; offered
+        // only with a label and when not disabled, as in the inspector
+        foreach ($this->values as $key => $option) {
+            if (!is_array($option) || !empty($option['disabled']) || !is_scalar($option['label'] ?? null) || trim((string)$option['label']) === '') {
+                continue;
+            }
+            $value = array_key_exists('value', $option) ? $option['value'] : $key;
+            if ($value === '' || $value === null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

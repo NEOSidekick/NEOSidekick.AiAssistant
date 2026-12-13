@@ -175,7 +175,7 @@ class SelectOptionsApiController extends ActionController
     {
         $currentValue = $isExistingNode && $node->hasProperty($propertyName) ? $node->getProperty($propertyName) : null;
         $currentValue = is_scalar($currentValue) || is_array($currentValue) ? $currentValue : null;
-        $currentValueIsOption = $currentValue !== null && $this->isOption($currentValue, $options, $configuration->multiple);
+        $currentValueIsOption = $isExistingNode && $this->isOption($currentValue, $options, $configuration->multiple);
 
         $needle = mb_strtolower(trim($search));
         if ($needle !== '') {

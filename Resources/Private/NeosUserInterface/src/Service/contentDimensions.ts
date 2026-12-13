@@ -13,6 +13,22 @@ export function activeContentLanguage(
 }
 
 /**
+ * The language of the dimension space point a node was read in, from its context path (in Neos 9
+ * the serialized node address), or null if the context path names no language.
+ */
+export function nodeContentLanguage(
+    contextPath: string | undefined,
+    configuration: {languageDimensionName?: string}
+): string | null {
+    try {
+        const language = JSON.parse(contextPath ?? '')?.dimensionSpacePoint?.[configuration.languageDimensionName || 'language'];
+        return typeof language === 'string' ? language : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
  * The content dimension configuration with dimension and preset labels translated: they may be
  * XLIFF ids the server could not translate, and the assistant should get the labels the editor
  * sees in the dimension switcher.

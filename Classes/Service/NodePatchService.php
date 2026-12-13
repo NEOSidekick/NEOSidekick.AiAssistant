@@ -240,7 +240,7 @@ class NodePatchService
         } catch (PatchFailedException $e) {
             return PatchResult::failure(
                 $dryRun,
-                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId()),
+                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId(), $e->getErrorCode()),
                 false
             );
         }
@@ -288,7 +288,7 @@ class NodePatchService
             // transaction), hence rollbackPerformed=false and the failure names what was written.
             return PatchResult::failure(
                 $dryRun,
-                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId()),
+                new PatchError($e->getMessage(), $e->getPatchIndex(), $e->getOperation(), $e->getNodeId(), $e->getErrorCode()),
                 false,
                 $results,
                 array_keys($this->changedDocumentNodeIds),

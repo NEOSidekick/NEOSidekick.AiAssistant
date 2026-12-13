@@ -109,6 +109,16 @@
   httpMethods: ['GET']
 
 -
+  name:  'Select Options API'
+  uriPattern: 'neosidekick/api/select-options'
+  defaults:
+    '@package':    'NEOSidekick.AiAssistant'
+    '@controller': 'SelectOptionsApi'
+    '@action':     'index'
+    '@format':     'json'
+  httpMethods: ['GET']
+
+-
   name:  'Agent Refresh Token API'
   uriPattern: 'neosidekick/api/agentic/refresh-token'
   defaults:

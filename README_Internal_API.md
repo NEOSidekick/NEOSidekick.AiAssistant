@@ -126,6 +126,7 @@ user** and works in their personal workspace, for reading and for writing (see
 | `/neosidekick/api/upload-media-asset` | POST | Upload media asset from remote URL |
 | `/neosidekick/api/apply-patches` | POST | Apply patches (create, update, move, delete nodes; validated up front, not transactional) |
 | `/neosidekick/api/review-path` | POST | Return the path of the workspace review for a set of page variants |
+| `/neosidekick/api/select-options` | GET | List the values the inspector offers for a select box of a node (since 4.2.0) |
 | `/neosidekick/api/whoami` | GET | Return the identity the Bearer token resolves to |
 | `/neosidekick/api/getpreview` | GET | Return a signed, short-lived preview URL for a document node |
 | `/neosidekick/api/agentic/refresh-token` | POST | Exchange an opaque refresh token for a fresh JWT (**anonymous**) |
@@ -144,7 +145,7 @@ except Backend Service, require the JWT Bearer token.
 
 ## Workspace
 
-One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path` and `apply-patches`, the six endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `review-path` and `apply-patches`).
+One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path`, `select-options` and `apply-patches`, the seven endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `review-path` and `apply-patches`).
 
 - **Leave `workspace` empty.** The call then reads, signs or writes in the personal workspace. The answer holds the published content plus the unpublished changes of that workspace, as the editor sees it in the Neos backend.
 - **The name of the personal workspace is accepted** and means the same.
@@ -153,7 +154,7 @@ One token works in one workspace: the personal workspace of the token user. This
 - `getpreview` resolves the workspace before it signs, so a preview URL is only ever signed for the personal workspace. The public preview render (`/neosidekick/preview`) trusts the signature.
 - **The answers do not name the workspace.** The agent never needs the name, and it is not to reach a model. It appears only where an address needs it: inside the signed `previewPath` of `getpreview` and inside the `reviewPath` of `review-path` and `apply-patches`.
 
-**403 Forbidden** - the request named another workspace. The answer is the same on all six endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
+**403 Forbidden** - the request named another workspace. The answer is the same on all seven endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
 
 ```json
 {
@@ -166,10 +167,10 @@ One token works in one workspace: the personal workspace of the token user. This
 
 ## Content Dimensions
 
-`node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path` (per page) and `apply-patches` take the content dimensions to work in as `dimensions`: an object with one value per dimension, e.g. `{"language": ["de_CH", "de"]}`; the read endpoints also take a plain string (`{"language": "de_CH"}`). In a list, the first value is the one used; the others are its fallback chain, which the content repository's variation graph defines. Every one of these endpoints resolves the dimensions first (`ContentDimensionResolver`), because the content repository answers dimensions outside its configuration with an empty result or a technical error:
+`node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path` (per page), `select-options` and `apply-patches` take the content dimensions to work in as `dimensions`: an object with one value per dimension, e.g. `{"language": ["de_CH", "de"]}`; the read endpoints also take a plain string (`{"language": "de_CH"}`). In a list, the first value is the one used; the others are its fallback chain, which the content repository's variation graph defines. Every one of these endpoints resolves the dimensions first (`ContentDimensionResolver`), because the content repository answers dimensions outside its configuration with an empty result or a technical error:
 
 - **A named dimension must have a configured value** (`Neos.ContentRepositoryRegistry.contentRepositories.<id>.contentDimensions`).
-- **A dimension that is not named gets the value of the default dimension space point**, the one the Neos UI opens the site in: the site's `Neos.Neos.sites.<site>.contentDimensions.defaultDimensionSpacePoint` (where Neos puts the Neos 8 dimension `default`), else the most general dimension space point. The site is the one named by `site` (`document-nodes`) or the one of the request host (`node-tree`, `search-nodes`, `getpreview`, `review-path`, `apply-patches`, also for its `sourceDimensions`). A request without `dimensions` works in the default dimension space point.
+- **A dimension that is not named gets the value of the default dimension space point**, the one the Neos UI opens the site in: the site's `Neos.Neos.sites.<site>.contentDimensions.defaultDimensionSpacePoint` (where Neos puts the Neos 8 dimension `default`), else the most general dimension space point. The site is the one named by `site` (`document-nodes`) or the one of the request host (`node-tree`, `search-nodes`, `getpreview`, `review-path`, `select-options`, `apply-patches`, also for its `sourceDimensions`). A request without `dimensions` works in the default dimension space point.
 - **Everything else is refused**: an unknown dimension, an unknown value, a combination the values' `constraints` forbid, and any `dimensions` on a site without content dimensions. The message names the configured values.
 - **The response names the dimensions that were used** in its `dimensions` field, every value with its fallback chain, e.g. `{"language": ["de_CH", "de"]}`.
 
@@ -1274,6 +1275,7 @@ names them:
 | `error.operation` | string | Operation of the failing patch (`unknown` if the patch could not be parsed) |
 | `error.nodeId` | string\|null | The node UUID the failing patch anchored on, if any. **Always a UUID or `null`, never a `$…` alias** |
 | `error.ref` | string\|null | The batch-local reference the failing patch anchored on, exactly as sent (`$acc` or `$acc/main`); `null` when the patch used a UUID or no anchor is involved |
+| `error.code` | string | Only for refusals the agent can act on (since 4.2.0): `SELECT_VALUE_NOT_ALLOWED` (not an option of the select box; the message lists up to 20 allowed values), `SELECT_EDITOR_ONLY` (the options are computed in the browser; leave the property out), `SELECT_OPTIONS_UNAVAILABLE` (a data source failed or the editor may not use data sources) |
 | `rollbackPerformed` | bool | Always `false` on Neos 9: there is no transaction to roll back. A failure during validation means nothing was attempted; a failure during execution leaves the preceding patches applied |
 | `appliedPatchCount` | int | Number of patches executed before the failing one: patches `0` to `appliedPatchCount - 1` are written. `0` when the batch was refused before anything was executed, and when its first patch failed; `executionStarted` tells the two apart |
 | `results` | array | The results of the applied patches, in the same shape as on success (including `createdNodes`); empty when `appliedPatchCount` is `0` |
@@ -1336,6 +1338,11 @@ curl -X POST "https://example.com/neosidekick/api/apply-patches" \
   that name is the URI path segment
 - It also refuses what the editor could not do in the Neos UI, see
   [Editor Rights and Fixed Nodes](#editor-rights-and-fixed-nodes)
+- Select-box properties (`SelectBoxEditor`) only take the values the inspector offers the editor,
+  computed for the node (a new node: for its nearest stored ancestor) the way the
+  [Select Options API](#9-select-options-api) lists them. The node's current value, the node type's
+  default on `createNode`, `null`/`""` when the select box allows an empty value and `[]` for a
+  multiple select box always pass. A whole number for a `float` property is stored as float
 - Patches are never reordered
 - Execution is sequential and **not** transactional; a mid-batch execution failure leaves the
   preceding patches applied (`rollbackPerformed: false`) and names them (`appliedPatchCount`,
@@ -1436,7 +1443,78 @@ The answer names the workspace nowhere but inside `reviewPath`. Hidden pages are
 
 ---
 
-## 9. Backend Service API
+## 9. Select Options API
+
+Lists the values an editor can choose for a select-box property in the Neos inspector, including the options a data source computes for the node. Since 4.2.0.
+
+The options are looked up by node and property, never by data-source identifier: the agent gets what the inspector shows for that node and cannot run a data source with arguments of its own. Data sources run as the token's user and need the privilege `Neos.Neos:Backend.DataSource`.
+
+### Endpoint
+
+```
+GET /neosidekick/api/select-options
+```
+
+### Query Parameters
+
+| Parameter | Required | Description |
+|-----------|----------|-------------|
+| `propertyName` | yes | The select-box property |
+| `nodeId` | one of | The node whose options are listed |
+| `parentNodeId` + `nodeType` | one of | For a node not created yet: the node it will be created in, and its node type |
+| `workspace` | no | Empty or the token user's personal workspace; see [Workspace](#workspace) |
+| `dimensions` | no | JSON-encoded dimensions, e.g. `{"language":["de"]}`; see [Content Dimensions](#content-dimensions) |
+| `search` | no | Case-insensitive part of a label or value |
+| `limit` | no | Most options returned; default 100, at most 500 |
+
+### Response
+
+```json
+{
+  "nodeId": "uuid-123",
+  "parentNodeId": null,
+  "nodeType": "Vendor.Site:Content.Teaser",
+  "propertyName": "category",
+  "source": "dataSource",
+  "multiple": false,
+  "allowEmpty": false,
+  "valueType": "string",
+  "currentValue": "news",
+  "currentValueIsOption": true,
+  "totalCount": 2,
+  "returnedCount": 2,
+  "truncated": false,
+  "options": [
+    {"value": "news", "label": "News", "group": "Topics", "icon": null, "disabled": false},
+    {"value": "archive", "label": "Archive", "group": null, "icon": null, "disabled": true}
+  ]
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `source` | `static` (`editorOptions.values`) or `dataSource` |
+| `valueType` | The property type. Option values are converted the way Neos stores them: integers for `integer`, floats for `float`, booleans for `boolean`, strings for multiple select boxes and every other type; `null` stands for the empty option of an `integer` or `float` select box |
+| `currentValue` | The node's value; `null` for a node not created yet. A whole number of a `float` property is a float, although the content repository reads it back as an integer |
+| `options[].disabled` | Shown in the inspector but not selectable; apply-patches refuses it |
+
+### Error Responses
+
+Errors are `{"error": "...", "code": "...", "message": "..."}`:
+
+| Status | `code` | When |
+|--------|--------|------|
+| 400 | – | Missing or invalid parameters, or dimensions the site does not have |
+| 403 | `DATA_SOURCE_FORBIDDEN` | The user may not use data sources |
+| 403 | – | A workspace other than the user's own; see [Workspace](#workspace) |
+| 404 | `NODE_NOT_FOUND` | The node does not exist or the user cannot see it |
+| 422 | `UNKNOWN_NODE_TYPE`, `UNKNOWN_PROPERTY`, `NOT_A_SELECT_BOX` | Not a select box with options |
+| 422 | `UNSUPPORTED_SOURCE` | The options are computed in the browser (`ClientEval:` or a `dataSourceUri` outside `/neos/service/data-source/`); only the editor can choose the value |
+| 422 | `UNKNOWN_DATA_SOURCE`, `DATA_SOURCE_FAILED` | The configured data source is missing or threw |
+
+---
+
+## 10. Backend Service API
 
 Internal service endpoint for the Neos backend UI integration. Used by the NEOSidekick backend module.
 

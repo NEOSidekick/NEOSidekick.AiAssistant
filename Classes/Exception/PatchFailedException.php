@@ -19,17 +19,29 @@ class PatchFailedException extends \Exception
 
     private ?string $nodeId;
 
+    private ?string $errorCode;
+
+    /**
+     * @param string|null $errorCode A machine-readable reason, e.g. SELECT_VALUE_NOT_ALLOWED; null for most refusals
+     */
     public function __construct(
         string $message,
         int $patchIndex,
         string $operation,
         ?string $nodeId = null,
-        ?\Throwable $previous = null
+        ?\Throwable $previous = null,
+        ?string $errorCode = null
     ) {
         parent::__construct($message, 1735648800, $previous);
         $this->patchIndex = $patchIndex;
         $this->operation = $operation;
         $this->nodeId = $nodeId;
+        $this->errorCode = $errorCode;
+    }
+
+    public function getErrorCode(): ?string
+    {
+        return $this->errorCode;
     }
 
     public function getPatchIndex(): int

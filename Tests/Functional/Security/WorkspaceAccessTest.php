@@ -55,8 +55,8 @@ class WorkspaceAccessTest extends FunctionalTestCase
         'message' => 'This connection can only use its own workspace, but the request named a different one. Nothing was read or changed. This is a technical error in the connection and not caused by the page or by your input, so retrying will not help. Tell the editor that a technical error occurred.',
     ];
 
-    private const READ_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path'];
-    private const ALL_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path', 'apply-patches'];
+    private const READ_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path', 'select-options'];
+    private const ALL_ENDPOINTS = ['document-nodes', 'node-tree', 'search-nodes', 'getpreview', 'review-path', 'select-options', 'apply-patches'];
 
     protected array $siteHosts = ['example.com'];
 
@@ -299,6 +299,7 @@ class WorkspaceAccessTest extends FunctionalTestCase
             'document-nodes' => [],
             'node-tree', 'getpreview' => ['nodeId' => $this->pageId],
             'search-nodes' => ['query' => self::TITLE_PREFIX],
+            'select-options' => ['parentNodeId' => $this->pageId, 'nodeType' => 'NEOSidekick.AiAssistant.Testing:SelectBoxes', 'propertyName' => 'layout'],
         };
         $query['dimensions'] = json_encode((object)$this->dimensions(), JSON_THROW_ON_ERROR);
         if ($workspace !== null) {
@@ -377,6 +378,11 @@ class WorkspaceAccessTest extends FunctionalTestCase
                 self::assertSame($workspaceName, json_decode($query['moduleArguments']['documents'][0], true)['workspaceName']);
                 unset($data['reviewPath']);
                 self::assertStringNotContainsString($workspaceName, json_encode($data, JSON_THROW_ON_ERROR));
+                break;
+            case 'select-options':
+                // The page exists in every workspace, so this only shows that the page was found
+                self::assertSame($this->pageId, $data['parentNodeId'], $body);
+                self::assertStringNotContainsString($workspaceName, $body);
                 break;
             default:
                 self::assertSame($this->titleIn($workspaceName), $this->pageTitleInAnswer($endpoint, $data), $body);

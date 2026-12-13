@@ -123,7 +123,7 @@ class DocumentNodeListExtractor
         $workspaceObject = $contentRepository->findWorkspaceByName(WorkspaceName::fromString($workspace));
         if ($workspaceObject === null) {
             throw new \InvalidArgumentException(
-                sprintf('Workspace "%s" not found', $workspace),
+                'Workspace not found',
                 1735660099
             );
         }
@@ -174,7 +174,6 @@ class DocumentNodeListExtractor
 
         return [
             'generatedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            'workspace' => $workspace,
             'dimensions' => $this->contentDimensionResolver->describeDimensionSpacePoint($dimensionSpacePoint),
             ...($contentLanguage !== null ? ['contentLanguage' => $contentLanguage] : []),
             'site' => [

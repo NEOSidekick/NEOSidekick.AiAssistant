@@ -125,6 +125,7 @@ user** and works in their personal workspace, for reading and for writing (see
 | `/neosidekick/api/search-media-assets` | GET | Search media assets by title, filename, or caption |
 | `/neosidekick/api/upload-media-asset` | POST | Upload media asset from remote URL |
 | `/neosidekick/api/apply-patches` | POST | Apply patches (create, update, move, delete nodes; validated up front, not transactional) |
+| `/neosidekick/api/review-path` | POST | Return the path of the workspace review for a set of page variants |
 | `/neosidekick/api/whoami` | GET | Return the identity the Bearer token resolves to |
 | `/neosidekick/api/getpreview` | GET | Return a signed, short-lived preview URL for a document node |
 | `/neosidekick/api/agentic/refresh-token` | POST | Exchange an opaque refresh token for a fresh JWT (**anonymous**) |
@@ -143,15 +144,16 @@ except Backend Service, require the JWT Bearer token.
 
 ## Workspace
 
-One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview` and `apply-patches`, the five endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `apply-patches`).
+One token works in one workspace: the personal workspace of the token user. This holds for `node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path` and `apply-patches`, the six endpoints that take a `workspace` (a query parameter on the read endpoints, a field of the JSON body on `review-path` and `apply-patches`).
 
 - **Leave `workspace` empty.** The call then reads, signs or writes in the personal workspace. The answer holds the published content plus the unpublished changes of that workspace, as the editor sees it in the Neos backend.
 - **The name of the personal workspace is accepted** and means the same.
 - **Every other value is refused**, `live` included: another user's workspace, a shared workspace, and a name that does not exist. Nothing is read, signed or written.
 - **A missing personal workspace is created** (`WorkspaceService::createPersonalWorkspaceForUserIfMissing()`), as Neos does on the first backend login. There is no fallback to `live`. A call that names a workspace never creates one.
 - `getpreview` resolves the workspace before it signs, so a preview URL is only ever signed for the personal workspace. The public preview render (`/neosidekick/preview`) trusts the signature.
+- **The answers do not name the workspace.** The agent never needs the name, and it is not to reach a model. It appears only where an address needs it: inside the signed `previewPath` of `getpreview` and inside the `reviewPath` of `review-path` and `apply-patches`.
 
-**403 Forbidden** - the request named another workspace. The answer is the same on all five endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
+**403 Forbidden** - the request named another workspace. The answer is the same on all six endpoints and for a forbidden and a non-existent workspace, and it names no workspace:
 
 ```json
 {
@@ -164,10 +166,10 @@ One token works in one workspace: the personal workspace of the token user. This
 
 ## Content Dimensions
 
-`node-tree`, `document-nodes`, `search-nodes`, `getpreview` and `apply-patches` take the content dimensions to work in as `dimensions`: an object with one value per dimension, e.g. `{"language": ["de_CH", "de"]}`; the read endpoints also take a plain string (`{"language": "de_CH"}`). In a list, the first value is the one used; the others are its fallback chain, which the content repository's variation graph defines. Every one of these endpoints resolves the dimensions first (`ContentDimensionResolver`), because the content repository answers dimensions outside its configuration with an empty result or a technical error:
+`node-tree`, `document-nodes`, `search-nodes`, `getpreview`, `review-path` (per page) and `apply-patches` take the content dimensions to work in as `dimensions`: an object with one value per dimension, e.g. `{"language": ["de_CH", "de"]}`; the read endpoints also take a plain string (`{"language": "de_CH"}`). In a list, the first value is the one used; the others are its fallback chain, which the content repository's variation graph defines. Every one of these endpoints resolves the dimensions first (`ContentDimensionResolver`), because the content repository answers dimensions outside its configuration with an empty result or a technical error:
 
 - **A named dimension must have a configured value** (`Neos.ContentRepositoryRegistry.contentRepositories.<id>.contentDimensions`).
-- **A dimension that is not named gets the value of the default dimension space point**, the one the Neos UI opens the site in: the site's `Neos.Neos.sites.<site>.contentDimensions.defaultDimensionSpacePoint` (where Neos puts the Neos 8 dimension `default`), else the most general dimension space point. The site is the one named by `site` (`document-nodes`) or the one of the request host (`node-tree`, `search-nodes`, `getpreview`, `apply-patches`, also for its `sourceDimensions`). A request without `dimensions` works in the default dimension space point.
+- **A dimension that is not named gets the value of the default dimension space point**, the one the Neos UI opens the site in: the site's `Neos.Neos.sites.<site>.contentDimensions.defaultDimensionSpacePoint` (where Neos puts the Neos 8 dimension `default`), else the most general dimension space point. The site is the one named by `site` (`document-nodes`) or the one of the request host (`node-tree`, `search-nodes`, `getpreview`, `review-path`, `apply-patches`, also for its `sourceDimensions`). A request without `dimensions` works in the default dimension space point.
 - **Everything else is refused**: an unknown dimension, an unknown value, a combination the values' `constraints` forbid, and any `dimensions` on a site without content dimensions. The message names the configured values.
 - **The response names the dimensions that were used** in its `dimensions` field, every value with its fallback chain, e.g. `{"language": ["de_CH", "de"]}`.
 
@@ -351,7 +353,7 @@ The children object uses a unified model:
 ```json
 {
   "error": "Not Found",
-  "message": "Node with identifier \"uuid\" not found in workspace \"user-admin\""
+  "message": "Document with identifier \"uuid\" not found."
 }
 ```
 
@@ -416,7 +418,6 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 {
   "nodeAddressing": "nodeAddress",
   "generatedAt": "2025-12-31T10:00:00+00:00",
-  "workspace": "user-admin",
   "dimensions": {
     "language": ["de"]
   },
@@ -477,7 +478,6 @@ curl -G "https://example.com/neosidekick/api/document-nodes" \
 |-------|------|-------------|
 | `nodeAddressing` | string | Always `nodeAddress`: node addresses the plugin sends to the assistant (e.g. `documentContextPath` of the content tree) are JSON node addresses (`{"contentRepositoryId", "workspaceName", "dimensionSpacePoint", "aggregateId"}`), not Neos 8 context paths. The chat iframe URL carries the same flag as the query parameter `nodeAddressing=nodeAddress`. Plugin 3.x (Neos 8) sends neither |
 | `generatedAt` | string | ISO 8601 timestamp |
-| `workspace` | string | Queried workspace name |
 | `dimensions` | object | Dimension values used |
 | `contentLanguage` | string | Value of the language dimension (setting `languageDimensionName`) in the dimensions used. Left out when the site has no such dimension |
 | `site` | object | Site information |
@@ -627,7 +627,6 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
 ```json
 {
   "generatedAt": "2025-12-31T10:00:00+00:00",
-  "workspace": "user-admin",
   "dimensions": {
     "language": ["de"]
   },
@@ -675,7 +674,6 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
 | Field | Type | Description |
 |-------|------|-------------|
 | `generatedAt` | string | ISO 8601 timestamp |
-| `workspace` | string | Queried workspace name |
 | `dimensions` | object | Dimension values used |
 | `query` | string | The search term used |
 | `nodeTypeFilter` | string\|null | NodeType filter applied |
@@ -683,7 +681,7 @@ curl -G "https://example.com/neosidekick/api/search-nodes" \
 | `results` | array | List of matching nodes |
 | `resultCount` | int | Total results returned |
 
-If `query` is empty or `*`, this endpoint returns the same document list response model as `/neosidekick/api/document-nodes` (including `site`, `documents`, and `documentCount`). In this mode, the result is always all document nodes for the given workspace/dimensions.
+If `query` is empty or `*`, this endpoint returns the same document list response model as `/neosidekick/api/document-nodes` (including `site`, `documents`, and `documentCount`). In this mode, the result is always all document nodes for the given dimensions.
 
 #### Result Object
 
@@ -1364,7 +1362,81 @@ The JWT Bearer token authenticates as a Neos backend user, the account encoded i
 
 ---
 
-## 7. Backend Service API
+## 8. Review Path API
+
+Returns the address of the workspace review (NEOSidekick.WorkspaceReview) for a set of page variants, in the form of the `reviewPath` of `apply-patches`. The agent backend calls it when an external MCP client asks for one review link after changing pages in several calls: the link has to name the workspace, and only the plugin knows it.
+
+### Endpoint
+
+```http
+POST /neosidekick/api/review-path
+Content-Type: application/json
+```
+
+### Request Body
+
+```json
+{
+  "workspace": "",
+  "pages": [
+    { "nodeId": "page-uuid", "dimensions": { "language": ["de"] } },
+    { "nodeId": "page-uuid", "dimensions": { "language": ["en"] } }
+  ]
+}
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `workspace` | string | No | Leave empty. Only the name of the token user's personal workspace is accepted as well; see [Workspace](#workspace) |
+| `pages` | array | **Yes** | The page variants to review, 1 to 40. A page changed in two languages is listed twice |
+| `pages[].nodeId` | string | **Yes** | Identifier of the page (document) |
+| `pages[].dimensions` | object | No | The dimensions of this variant, see [Content Dimensions](#content-dimensions). `{}` or a missing value is the default dimension space point |
+
+### Success Response (200)
+
+```json
+{
+  "reviewPath": "/neos/management/workspace-review?moduleArguments%5B%40action%5D=show&moduleArguments%5Bworkspace%5D=user-admin&moduleArguments%5Bdocuments%5D%5B0%5D=%7B%22contentRepositoryId%22%3A%22default%22%2C...%7D",
+  "pages": [
+    { "nodeId": "page-uuid", "path": "/<Neos.Neos:Sites>/my-site/about", "dimensions": { "language": ["de"] } },
+    { "nodeId": "page-uuid", "path": "/<Neos.Neos:Sites>/my-site/about", "dimensions": { "language": ["en"] } }
+  ]
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `reviewPath` | string\|null | Path and query of the review page, filtered to the given variants, each named by its serialized node address in the personal workspace. It starts with `/`, includes the subdirectory of the installation if there is one, and carries no `presentation=popup`; the caller prepends the origin of the site. `null` when the path cannot be built |
+| `pages` | array | Each variant once, in request order: `nodeId`, the node path (`path`, empty when Neos cannot build it) and the dimensions it was resolved in, every value with its fallback chain |
+
+The answer names the workspace nowhere but inside `reviewPath`. Hidden pages are included: they can have changes to review as well.
+
+### Error Responses
+
+**400 Bad Request** - Invalid JSON, `pages` missing, empty, not a list or longer than 40, a page without `nodeId`, or dimensions that cannot be used (the message says why):
+
+```json
+{
+  "error": "Bad Request",
+  "message": "Field \"pages\" holds at most 40 page variants"
+}
+```
+
+**403 Forbidden** - The request named another workspace; see [Workspace](#workspace).
+
+**422 Unprocessable Entity** - A page does not exist in the dimensions named for it, or the identifier is not one of a page. The answer names the first such page; no path is built:
+
+```json
+{
+  "error": "Unprocessable Entity",
+  "message": "The page with the identifier \"uuid\" does not exist in the dimensions named for it. Pass the identifier of a page, not of a content element, and the dimensions the page was changed in.",
+  "nodeId": "uuid"
+}
+```
+
+---
+
+## 9. Backend Service API
 
 Internal service endpoint for the Neos backend UI integration. Used by the NEOSidekick backend module.
 
@@ -1404,7 +1476,7 @@ Common dimension formats:
 
 ### Workspace Names
 
-The endpoints work in the personal workspace of the token user and name it in their answers. Neos 9 derives that name from the user's name when it creates the workspace, so it cannot be built from the username. A request does not choose a workspace; see [Workspace](#workspace).
+The endpoints work in the personal workspace of the token user and do not name it in their answers (see [Workspace](#workspace)). Neos 9 derives that name from the user's name when it creates the workspace, so it cannot be built from the username. A request does not choose a workspace; see [Workspace](#workspace).
 
 ### Error Handling
 
@@ -1500,6 +1572,7 @@ API controllers are placed directly in the Controller namespace (not in a subpac
 - `Classes/Controller/SearchMediaAssetsApiController.php` - Search media assets endpoint
 - `Classes/Controller/UploadMediaAssetApiController.php` - Upload media assets from URL endpoint
 - `Classes/Controller/ApplyPatchesApiController.php` - Apply patches endpoint
+- `Classes/Controller/ReviewPathApiController.php` - Review path endpoint
 - `Classes/Controller/BackendServiceController.php` - Backend UI service
 
 ### Services

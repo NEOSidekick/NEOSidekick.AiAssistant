@@ -31,6 +31,7 @@ use NEOSidekick\AiAssistant\Dto\Patch\RefAnchor;
 use NEOSidekick\AiAssistant\Dto\Patch\UpdateNodePatch;
 use NEOSidekick\AiAssistant\Exception\PatchFailedException;
 use NEOSidekick\AiAssistant\Service\PatchValidation\NodeDescriptor;
+use NEOSidekick\AiAssistant\Service\SelectBox\SelectBoxValueGuard;
 
 /**
  * Validates patches before execution using NodeTemplates' PropertiesProcessor.
@@ -79,6 +80,12 @@ class PatchValidator
      * @var NodeWritePermissionGuard
      */
     protected $nodeWritePermissionGuard;
+
+    /**
+     * @Flow\Inject
+     * @var SelectBoxValueGuard
+     */
+    protected $selectBoxValueGuard;
 
     /**
      * Nodes declared with `ref` by the createNode patches validated so far, keyed by ref.
@@ -436,7 +443,7 @@ class PatchValidator
         }
 
         // Validate properties using PropertiesProcessor
-        $this->validateProperties($patch->getProperties(), $nodeType, $patchIndex, 'createNode', $subgraph);
+        $this->validateProperties($patch->getProperties(), $nodeType, $patchIndex, 'createNode', $subgraph, null, $actualParent->getNearestStoredNode(), $patch->getPositionRelativeToNodeId());
 
         if ($patch->getRef() !== null) {
             $this->pendingNodes[$patch->getRef()] = NodeDescriptor::forPendingNode($patch->getRef(), $patchIndex, $nodeType, $actualParent);
@@ -505,7 +512,7 @@ class PatchValidator
         }
 
         // Validate properties using PropertiesProcessor
-        $this->validateProperties($properties, $nodeType, $patchIndex, 'updateNode', $subgraph);
+        $this->validateProperties($properties, $nodeType, $patchIndex, 'updateNode', $subgraph, $node->getStoredNode(), $node->getNearestStoredNode(), $patch->getNodeId());
     }
 
     /**
@@ -1309,9 +1316,12 @@ class PatchValidator
      * @param int $patchIndex
      * @param string $operation
      * @param ContentSubgraphInterface $subgraph
+     * @param Node|null $existingNode The node an updateNode patch changes; null when the node is created by the batch
+     * @param Node|null $contextNode The node select-box data sources are asked for
+     * @param string|null $anchor The node id or reference the patch names, for error messages
      * @throws PatchFailedException
      */
-    private function validateProperties(array $properties, NodeType $nodeType, int $patchIndex, string $operation, ContentSubgraphInterface $subgraph): void
+    private function validateProperties(array $properties, NodeType $nodeType, int $patchIndex, string $operation, ContentSubgraphInterface $subgraph, ?Node $existingNode = null, ?Node $contextNode = null, ?string $anchor = null): void
     {
         $properties = $this->withoutInternalProperties($properties);
         if (empty($properties)) {
@@ -1354,5 +1364,8 @@ class PatchValidator
                 );
             }
         }
+
+        // Select boxes only take the values the Neos inspector offers
+        $this->selectBoxValueGuard->check($normalizedProperties, $nodeType, $existingNode, $contextNode, $patchIndex, $operation, $anchor);
     }
 }

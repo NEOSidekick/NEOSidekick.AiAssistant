@@ -151,6 +151,21 @@ final class NodeDescriptor
     }
 
     /**
+     * This node if it is stored, else its nearest stored ancestor. Data sources get it for nodes
+     * that do not exist yet.
+     */
+    public function getNearestStoredNode(): ?Node
+    {
+        for ($descriptor = $this; $descriptor !== null; $descriptor = $descriptor->parent) {
+            if ($descriptor->storedNode !== null) {
+                return $descriptor->storedNode;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The parent of a pending node or of an auto-created child of one. Stored nodes answer null: their
      * parent is read from the subgraph by the validator, which also resolves its type.
      */

@@ -10,6 +10,7 @@ use Neos\Flow\Mvc\Controller\ActionController;
 use NEOSidekick\AiAssistant\Dto\Patch\PatchResult;
 use NEOSidekick\AiAssistant\Exception\WorkspaceAccessDeniedException;
 use NEOSidekick\AiAssistant\Service\NodePatchService;
+use NEOSidekick\AiAssistant\Service\SelectBox\SelectBoxOptionsResolver;
 use NEOSidekick\AiAssistant\Service\SiteService;
 use NEOSidekick\AiAssistant\Service\WorkspaceResolver;
 use NEOSidekick\AiAssistant\Service\WorkspaceReviewPathBuilder;
@@ -33,6 +34,9 @@ class ApplyPatchesApiController extends ActionController
      * @var NodePatchService
      */
     protected $patchService;
+
+    #[Flow\Inject]
+    protected SelectBoxOptionsResolver $selectBoxOptionsResolver;
 
     #[Flow\Inject]
     protected WorkspaceResolver $workspaceResolver;
@@ -130,6 +134,9 @@ class ApplyPatchesApiController extends ActionController
         // dryRun is validated as boolean in validateRequestData, safe to use directly
         $dryRun = $data['dryRun'] ?? false;
         $patches = $data['patches'];
+
+        // Data sources checked by the select-box guard may build URIs, as in the Neos UI
+        $this->selectBoxOptionsResolver->setControllerContext($this->controllerContext);
 
         // Apply the patches
         $result = $this->patchService->applyPatches(

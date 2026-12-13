@@ -206,9 +206,13 @@ class SelectOptionsApiController extends ActionController
     }
 
     /**
+     * Flow 8.3 proxies this controller and writes a native `mixed` type as `\mixed`, so the type is
+     * declared here only.
+     *
+     * @param mixed $value
      * @param list<array{value: mixed, label: string, group: ?string, icon: ?string, disabled: bool}> $options
      */
-    protected function isOption(mixed $value, array $options, bool $multiple): bool
+    protected function isOption($value, array $options, bool $multiple): bool
     {
         $values = array_column($options, 'value');
         if ($multiple) {

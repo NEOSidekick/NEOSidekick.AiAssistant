@@ -13,19 +13,37 @@ export function activeContentLanguage(
 }
 
 /**
- * The language of the dimension space point a node was read in, from its context path (in Neos 9
- * the serialized node address), or null if the context path names no language.
+ * The dimension values a node was read in, from its context path (in Neos 9 the serialized node
+ * address), or null if the context path is no node address.
  */
-export function nodeContentLanguage(
-    contextPath: string | undefined,
-    configuration: {languageDimensionName?: string}
-): string | null {
+export function nodeDimensionValues(contextPath: string | undefined): Record<string, string[]> | null {
+    let dimensionSpacePoint: unknown;
     try {
-        const language = JSON.parse(contextPath ?? '')?.dimensionSpacePoint?.[configuration.languageDimensionName || 'language'];
-        return typeof language === 'string' ? language : null;
+        dimensionSpacePoint = JSON.parse(contextPath ?? '')?.dimensionSpacePoint;
     } catch {
         return null;
     }
+    if (Array.isArray(dimensionSpacePoint)) {
+        // PHP serializes the empty dimension space point as []
+        return dimensionSpacePoint.length === 0 ? {} : null;
+    }
+    if (!isRecord(dimensionSpacePoint)) {
+        return null;
+    }
+    return Object.fromEntries(Object.entries(dimensionSpacePoint).map(([name, value]) => [name, [String(value)]]));
+}
+
+/**
+ * Whether a node is in the active content dimensions. Right after a dimension switch the Neos UI
+ * already reports the new dimensions as active while it still shows the node in the previous ones.
+ * A context path that cannot be read counts as matching.
+ */
+export function showsActiveDimensions(
+    contextPath: string | undefined,
+    activeContentDimensions: Record<string, string[] | undefined>
+): boolean {
+    const dimensionValues = nodeDimensionValues(contextPath);
+    return dimensionValues === null || Object.entries(dimensionValues).every(([name, values]) => activeContentDimensions[name]?.[0] === values[0]);
 }
 
 /**

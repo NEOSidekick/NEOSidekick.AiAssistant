@@ -42,25 +42,41 @@ function loadEditor() {
 }
 
 /**
- * Mounts the editor like React does: state updates apply while it is mounted and are dropped
- * once it is unmounted (React ignores setState on an unmounted class component).
+ * Mounts the editor like React does: it renders on mount, on setState and on forceUpdate while it is
+ * mounted, and updates are dropped once it is unmounted (React ignores them on an unmounted class
+ * component). Assertions read the last rendered output, so an editor that is not told about a change
+ * keeps showing the old one.
  */
 function mount(Editor, props) {
     let mounted = true;
+    let updatesAfterUnmount = 0;
+    let rendered;
     const instance = new Editor(props);
     instance.props = props;
+    const render = () => {
+        rendered = instance.render();
+    };
     instance.updater = {
         isMounted: () => mounted,
         enqueueSetState(component, partialState) {
             if (!mounted) {
+                updatesAfterUnmount++;
                 return;
             }
             const update = typeof partialState === 'function' ? partialState(component.state, component.props) : partialState;
             component.state = {...component.state, ...update};
+            render();
         },
-        enqueueForceUpdate() {},
+        enqueueForceUpdate() {
+            if (!mounted) {
+                updatesAfterUnmount++;
+                return;
+            }
+            render();
+        },
         enqueueReplaceState() {},
     };
+    render();
     instance.componentDidMount?.();
     const find = className => {
         const found = [];
@@ -74,10 +90,11 @@ function mount(Editor, props) {
                 walk(element.props.children);
             }
         };
-        walk(instance.render());
+        walk(rendered);
         return found;
     };
     return {
+        updatesAfterUnmount: () => updatesAfterUnmount,
         unmount() {
             instance.componentWillUnmount?.();
             mounted = false;
@@ -100,6 +117,8 @@ const page = language => ({contextPath: contextPath(language), identifier: pageI
 
 let Editor;
 let requests;
+let currentDocument;
+let flashMessages;
 
 function editorProps({node, activeLanguage}) {
     return {
@@ -117,8 +136,11 @@ function editorProps({node, activeLanguage}) {
                 requests.push({module, language, userInput, resolve, reject});
             }),
         },
-        contentService: {processObjectWithClientEval: async () => ({content: '<p>Page</p>'})},
-        addFlashMessage: () => undefined,
+        contentService: {
+            processObjectWithClientEval: async () => ({content: '<p>Page</p>'}),
+            getCurrentDocumentNode: () => currentDocument,
+        },
+        addFlashMessage: (...message) => flashMessages.push(message),
         frontendConfiguration: {defaultLanguage: 'de', languageDimensionName: 'language'},
     };
 }
@@ -127,6 +149,8 @@ beforeEach(() => {
     // A fresh module per test: suggestions must not leak between tests.
     Editor = loadEditor();
     requests = [];
+    currentDocument = page('en');
+    flashMessages = [];
 });
 
 test('shows the suggestions on the editor the inspector mounted while the request was running', async () => {
@@ -143,6 +167,7 @@ test('shows the suggestions on the editor the inspector mounted while the reques
     await flush();
 
     assert.deepEqual(second.suggestions(), ['seo tools', 'keyword research']);
+    assert.equal(first.updatesAfterUnmount(), 0, 'the unmounted editor must stop listening');
 });
 
 test('keeps the generate button disabled on the remounted editor while the request is running', async () => {
@@ -162,6 +187,7 @@ test('keeps the generate button disabled on the remounted editor while the reque
 test('does not calculate for the previous page while the page of the selected dimension is still loading', async () => {
     // Right after the editor picks English in the dimension switcher, the Neos UI already reports
     // English as active, but the inspector (and the guest frame) still show the German page.
+    currentDocument = page('de');
     const stale = mount(Editor, editorProps({node: page('de'), activeLanguage: 'en'}));
 
     assert.equal(stale.generateButton().props.disabled, true);
@@ -171,6 +197,7 @@ test('does not calculate for the previous page while the page of the selected di
 
     // The guest frame finished loading the English page: the inspector mounts a new editor for it.
     stale.unmount();
+    currentDocument = page('en');
     const english = mount(Editor, editorProps({node: page('en'), activeLanguage: 'en'}));
     assert.equal(english.generateButton().props.disabled, false);
     english.generateButton().props.onClick();
@@ -190,6 +217,7 @@ test('does not show the suggestions of one language on the page in another langu
     requests[0].resolve(['seo tools']);
     await flush();
     english.unmount();
+    currentDocument = page('de');
 
     const german = mount(Editor, editorProps({node: page('de'), activeLanguage: 'de'}));
 
@@ -198,11 +226,129 @@ test('does not show the suggestions of one language on the page in another langu
 });
 
 test('calculates on sites without a language dimension', async () => {
-    const node = {contextPath: JSON.stringify({contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint: {}, aggregateId: pageId}), identifier: pageId, parent: null, properties: {}};
+    const node = {contextPath: JSON.stringify({contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint: [], aggregateId: pageId}), identifier: pageId, parent: null, properties: {}};
+    currentDocument = node;
     const editor = mount(Editor, {...editorProps({node, activeLanguage: 'en'}), activeContentDimensions: {}});
 
     assert.equal(editor.generateButton().props.disabled, false);
     editor.generateButton().props.onClick();
     await flush();
     assert.equal(requests[0].language, 'de');
+});
+
+test('calculates again when the suggestions are shown', async () => {
+    const editor = mount(Editor, editorProps({node: page('en'), activeLanguage: 'en'}));
+    editor.generateButton().props.onClick();
+    await flush();
+    requests[0].resolve(['seo tools']);
+    await flush();
+    assert.deepEqual(editor.suggestions(), ['seo tools']);
+
+    assert.equal(editor.generateButton().props.disabled, false);
+    editor.generateButton().props.onClick();
+    await flush();
+    assert.equal(requests.length, 2);
+    requests[1].resolve(['keyword research']);
+    await flush();
+
+    assert.deepEqual(editor.suggestions(), ['keyword research']);
+});
+
+test('keeps the suggestions shown when calculating again fails', async () => {
+    const editor = mount(Editor, editorProps({node: page('en'), activeLanguage: 'en'}));
+    editor.generateButton().props.onClick();
+    await flush();
+    requests[0].resolve(['seo tools']);
+    await flush();
+
+    editor.generateButton().props.onClick();
+    await flush();
+    requests[1].reject(new Error('Service unavailable'));
+    await flush();
+
+    assert.deepEqual(editor.suggestions(), ['seo tools']);
+    assert.equal(flashMessages.length, 1);
+});
+
+test('drops the answer when the guest frame shows another page by the time it arrives', async () => {
+    const editor = mount(Editor, editorProps({node: page('en'), activeLanguage: 'en'}));
+    editor.generateButton().props.onClick();
+    await flush();
+
+    currentDocument = {...page('en'), contextPath: contextPath('en').replace(pageId, 'another-page'), identifier: 'another-page'};
+    requests[0].resolve(['keywords of another page']);
+    await flush();
+
+    assert.deepEqual(editor.suggestions(), []);
+    assert.equal(editor.generateButton().props.disabled, false);
+    assert.equal(flashMessages.length, 0);
+});
+
+test('does not retry for another page than the one the request started on', async () => {
+    const editor = mount(Editor, editorProps({node: page('en'), activeLanguage: 'en'}));
+    editor.generateButton().props.onClick();
+    await flush();
+
+    currentDocument = {...page('en'), contextPath: contextPath('en').replace(pageId, 'another-page'), identifier: 'another-page'};
+    requests[0].resolve([]);
+    await flush();
+
+    assert.equal(requests.length, 1);
+    assert.equal(editor.generateButton().props.disabled, false);
+});
+
+test('does not send content read while the guest frame switched to another page', async () => {
+    const props = editorProps({node: page('en'), activeLanguage: 'en'});
+    props.contentService.processObjectWithClientEval = async () => {
+        currentDocument = {...page('en'), contextPath: contextPath('en').replace(pageId, 'another-page'), identifier: 'another-page'};
+        return {content: '<p>Another page</p>'};
+    };
+    const editor = mount(Editor, props);
+    editor.generateButton().props.onClick();
+    await flush();
+
+    assert.equal(requests.length, 0);
+    assert.equal(editor.generateButton().props.disabled, false);
+});
+
+test('keeps showing the suggestions of the page while the page in the selected dimension loads', async () => {
+    currentDocument = page('de');
+    const german = mount(Editor, editorProps({node: page('de'), activeLanguage: 'de'}));
+    german.generateButton().props.onClick();
+    await flush();
+    requests[0].resolve(['suchmaschinenoptimierung']);
+    await flush();
+    german.unmount();
+
+    // English picked in the dimension switcher, the German page is still shown
+    const stale = mount(Editor, editorProps({node: page('de'), activeLanguage: 'en'}));
+
+    assert.deepEqual(stale.suggestions(), ['suchmaschinenoptimierung']);
+    assert.equal(stale.generateButton().props.disabled, true);
+});
+
+test('does not calculate while the page in another dimension than language is still loading', async () => {
+    const swissPage = {...page('de'), contextPath: JSON.stringify({contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint: {language: 'de', country: 'ch'}, aggregateId: pageId})};
+    currentDocument = swissPage;
+    const editor = mount(Editor, {...editorProps({node: swissPage, activeLanguage: 'de'}), activeContentDimensions: {language: ['de'], country: ['at']}});
+
+    assert.equal(editor.generateButton().props.disabled, true);
+    editor.generateButton().props.onClick();
+    await flush();
+    assert.equal(requests.length, 0);
+});
+
+test('does not show the suggestions of the page in another workspace', async () => {
+    const editor = mount(Editor, editorProps({node: page('en'), activeLanguage: 'en'}));
+    editor.generateButton().props.onClick();
+    await flush();
+    requests[0].resolve(['seo tools']);
+    await flush();
+    editor.unmount();
+
+    const otherWorkspacePage = {...page('en'), contextPath: contextPath('en').replace('user-editor', 'user-other')};
+    currentDocument = otherWorkspacePage;
+    const other = mount(Editor, editorProps({node: otherWorkspacePage, activeLanguage: 'en'}));
+
+    assert.deepEqual(other.suggestions(), []);
 });

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {activeContentLanguage, translateContentDimensionLabels} from './contentDimensions';
+import {activeContentLanguage, nodeDimensionValues, showsActiveDimensions, translateContentDimensionLabels} from './contentDimensions';
 
 describe('translateContentDimensionLabels', () => {
     const translations: Record<string, string> = {
@@ -64,5 +64,50 @@ describe('activeContentLanguage', () => {
 
     it('falls back to the default language when the language dimension has no value', () => {
         expect(activeContentLanguage({language: []}, {defaultLanguage: 'en'})).toBe('en');
+    });
+});
+
+// A Neos 9 context path is the serialized node address; an empty dimension space point is
+// serialized by PHP as [].
+const nodeAddress = (dimensionSpacePoint: unknown): string => JSON.stringify({contentRepositoryId: 'default', workspaceName: 'user-editor', dimensionSpacePoint, aggregateId: 'cfd828ae-4540-4ad1-852f-36a2a2324fde'});
+
+describe('nodeDimensionValues', () => {
+    it('reads the dimension space point of a node address', () => {
+        expect(nodeDimensionValues(nodeAddress({language: 'de_CH'}))).toEqual({language: ['de_CH']});
+    });
+
+    it('reads every dimension', () => {
+        expect(nodeDimensionValues(nodeAddress({country: 'ch', language: 'de_CH'}))).toEqual({country: ['ch'], language: ['de_CH']});
+    });
+
+    it('reads dimensions with custom names', () => {
+        expect(nodeDimensionValues(nodeAddress({lang: 'fr'}))).toEqual({lang: ['fr']});
+    });
+
+    it('reads the empty dimension space point', () => {
+        expect(nodeDimensionValues(nodeAddress([]))).toEqual({});
+        expect(nodeDimensionValues(nodeAddress({}))).toEqual({});
+    });
+
+    it('returns null when the context path is no node address', () => {
+        expect(nodeDimensionValues(undefined)).toBeNull();
+        expect(nodeDimensionValues('/sites/example@user-editor;language=de')).toBeNull();
+        expect(nodeDimensionValues(JSON.stringify({aggregateId: 'x'}))).toBeNull();
+    });
+});
+
+describe('showsActiveDimensions', () => {
+    it('accepts a node in the active dimensions', () => {
+        expect(showsActiveDimensions(nodeAddress({country: 'ch', language: 'de_CH'}), {country: ['ch'], language: ['de_CH', 'de']})).toBe(true);
+    });
+
+    it('refuses a node in another value of any dimension', () => {
+        expect(showsActiveDimensions(nodeAddress({country: 'ch', language: 'de'}), {country: ['at'], language: ['de']})).toBe(false);
+        expect(showsActiveDimensions(nodeAddress({lang: 'de'}), {lang: ['en']})).toBe(false);
+    });
+
+    it('accepts nodes without dimensions and context paths it cannot read', () => {
+        expect(showsActiveDimensions(nodeAddress([]), {})).toBe(true);
+        expect(showsActiveDimensions(undefined, {language: ['de']})).toBe(true);
     });
 });

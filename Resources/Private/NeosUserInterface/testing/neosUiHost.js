@@ -50,6 +50,27 @@ export const nodes = loadModule(hostFile('neos-ui-redux-store/src/CR/Nodes/index
     '@neos-project/neos-ts-interfaces': neosTsInterfaces,
 });
 
+/**
+ * The node types of the test content with their supertypes, and the node types registry of the
+ * Neos UI (@neos-project/neos-ui-contentrepository) for them.
+ */
+export const nodeTypes = {
+    'Neos.Neos:Document': [],
+    'Neos.Neos:ContentCollection': [],
+    'Neos.Neos:Content': [],
+    'Neos.NodeTypes:Text': ['Neos.Neos:Content'],
+    // Neither content nor a content collection, as a site package may define one.
+    'Acme.Site:Metadata': [],
+};
+const isOfType = (nodeType, superType) => nodeType === superType || (nodeTypes[nodeType] || []).some(parent => isOfType(parent, superType));
+const roles = {document: 'Neos.Neos:Document', contentCollection: 'Neos.Neos:ContentCollection', content: 'Neos.Neos:Content'};
+export const nodeTypesRegistry = {
+    getRole: role => roles[role],
+    hasRole: (nodeType, role) => Boolean(roles[role]) && isOfType(nodeType, roles[role]),
+};
+/** Whether a node type passes a FlowQuery filter like `[instanceof A],[instanceof B]`. */
+const matchesFilter = (nodeType, filter) => [...filter.matchAll(/\[instanceof ([^\]]+)\]/g)].some(([, superType]) => isOfType(nodeType, superType.trim()));
+
 const get = (path, subject) => {
     const read = target => String(path).split('.').reduce((value, key) => value?.[key], target);
     return subject === undefined ? read : read(subject);
@@ -60,12 +81,25 @@ const get = (path, subject) => {
  * BackendServiceController: every request is computed when it is made and answered when the
  * test says so, so tests can reorder responses. Node data is shaped like PAGE_TREE output
  * (no isFullyLoaded, children with role "document"). As in Neos 9, a node's `contextPath` is
- * its serialized node address, which a move does not change.
+ * its serialized node address, which a move does not change. The content below the pages
+ * answers the content queries (`get`, `children`, `find` with a node type filter) fully loaded,
+ * like Neos renders them: at once, or when the test says so (see holdContent).
  */
-export function createContentRepository({workspaceName, dimensionSpacePoint, pages}) {
+export function createContentRepository({workspaceName, dimensionSpacePoint, pages, content = {}}) {
     // pages: {path: identifier}, e.g. '/sites/example/a'
     let byPath = {...pages};
+    // content: {path: {identifier, nodeType, properties}}, the content collections and content
+    // nodes below the pages, e.g. '/sites/example/a/main/text'
+    let contentByPath = {...content};
     const pending = [];
+    const heldContent = [];
+    /** Content query results are computed when the query is made and may be held back. */
+    const answerContentQuery = async nodes => {
+        if (repository.holdContent) {
+            await new Promise(resolve => heldContent.push(resolve));
+        }
+        return nodes;
+    };
     const address = identifier => JSON.stringify({contentRepositoryId: 'default', workspaceName, dimensionSpacePoint, aggregateId: identifier});
     const contextPath = path => address(byPath[path]);
     const parentPath = path => path.substring(0, path.lastIndexOf('/'));
@@ -81,10 +115,66 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
             .filter(candidate => parentPath(candidate) === path)
             .map(child => ({contextPath: contextPath(child), nodeType: 'Neos.Neos:Document', role: 'document'})),
     });
+    const contentChildPaths = path => Object.keys(contentByPath).filter(candidate => parentPath(candidate) === path);
+    const identifierOf = path => byPath[path] || contentByPath[path]?.identifier;
+    const contentAddress = path => address(identifierOf(path));
+    /** The path of the node with the given address, or undefined if it does not exist. */
+    const pathOf = nodeAddress => {
+        const serialized = typeof nodeAddress === 'object' ? nodeAddress.contextPath : nodeAddress;
+        return [...Object.keys(byPath), ...Object.keys(contentByPath)].find(path => contentAddress(path) === serialized);
+    };
+    /**
+     * A node as a plain FlowQuery `get()` returns it (NodeInfoHelper::renderNodeWithPropertiesAndChildrenInformation):
+     * fully loaded, with all properties and its document and content children.
+     */
+    const renderFull = path => {
+        const children = [
+            ...Object.keys(byPath).filter(candidate => parentPath(candidate) === path)
+                .map(child => ({contextPath: contentAddress(child), nodeType: 'Neos.Neos:Document', role: 'document'})),
+            ...contentChildPaths(path).map(child => ({contextPath: contentAddress(child), nodeType: contentByPath[child].nodeType, role: 'content'})),
+        ];
+        if (byPath[path]) {
+            return {...render(path), isFullyLoaded: true, children};
+        }
+        const {identifier, nodeType, properties = {}} = contentByPath[path];
+        return {
+            contextPath: address(identifier),
+            identifier,
+            name: path.split('/').pop(),
+            nodeType,
+            label: properties.title || path.split('/').pop(),
+            parent: contentAddress(parentPath(path)),
+            properties,
+            isFullyLoaded: true,
+            children,
+        };
+    };
+    const contentDescendantPaths = path => contentChildPaths(path).flatMap(child => [child, ...contentDescendantPaths(child)]);
+    // Addresses that do not resolve are ignored, as in flowQueryAction.
+    const resolve = contextPaths => [contextPaths].flat().map(pathOf).filter(Boolean);
     const repository = {
         address,
         contextPath,
         render,
+        renderFull,
+        /** What the Neos UI holds for the content of a page once the guest frame loaded it. */
+        renderContentOf: path => Object.fromEntries([path, ...contentDescendantPaths(path)].map(candidate => [contentAddress(candidate), renderFull(candidate)])),
+        /** Content queries (FlowQuery `get`, `children`, `find` with a node type filter), in order. */
+        contentRequests: [],
+        /** Content queries wait until the test answers them (see answerContent). */
+        holdContent: false,
+        /** Answers the oldest content query that was held back, with what it found when it was made. */
+        async answerContent() {
+            heldContent.shift()();
+            await flush();
+        },
+        get heldContentQueries() {
+            return heldContent.length;
+        },
+        /** Creates or replaces a content node, like a write of the agent. */
+        putContent(path, node) {
+            contentByPath[path] = node;
+        },
         renderAll: () => Object.keys(byPath).map(render),
         treeRequests: [],
         workspaceInfoRequests: 0,
@@ -92,6 +182,7 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
         extraTreeNodes: [],
         remove(path) {
             byPath = Object.fromEntries(Object.entries(byPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
+            contentByPath = Object.fromEntries(Object.entries(contentByPath).filter(([candidate]) => candidate !== path && !candidate.startsWith(path + '/')));
         },
         move(path, newParentPath) {
             const newPath = newParentPath + '/' + path.split('/').pop();
@@ -136,8 +227,26 @@ export function createContentRepository({workspaceName, dimensionSpacePoint, pag
                             return promise;
                         },
                     }),
+                    get: async () => {
+                        repository.contentRequests.push({operation: 'get', contextPaths});
+                        return answerContentQuery(resolve(contextPaths).map(renderFull));
+                    },
+                    children: filter => ({
+                        get: async () => {
+                            repository.contentRequests.push({operation: 'children', contextPaths, filter});
+                            return answerContentQuery(resolve(contextPaths).flatMap(contentChildPaths)
+                                .filter(path => matchesFilter(contentByPath[path].nodeType, filter)).map(renderFull));
+                        },
+                    }),
                     find: selector => ({
-                        get: async () => Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render),
+                        get: async () => {
+                            if (selector.startsWith('[')) {
+                                repository.contentRequests.push({operation: 'find', contextPaths, filter: selector});
+                                return answerContentQuery(resolve(contextPaths).flatMap(contentDescendantPaths)
+                                    .filter(path => matchesFilter(contentByPath[path].nodeType, selector)).map(renderFull));
+                            }
+                            return Object.keys(byPath).filter(path => '#' + byPath[path] === selector).map(render);
+                        },
                     }),
                 }),
             }),
@@ -252,7 +361,7 @@ export function loadContentCanvasService(host, repository, {nodeTreeConfiguratio
     });
     let handler;
     new service.ContentCanvasService(
-        {get: () => ({translate: (_key, fallback) => fallback})},
+        {get: name => name === '@neos-project/neos-ui-contentrepository' ? nodeTypesRegistry : {translate: (_key, fallback) => fallback}},
         host.store,
         {listenToMessages: fn => { handler = fn; }},
         nodeTreeConfiguration

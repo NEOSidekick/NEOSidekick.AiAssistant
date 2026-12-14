@@ -3,24 +3,68 @@
     <file original="" source-language="en" target-language="fr" datatype="plaintext">
         <body>
             <trans-unit id="label">
-                <source>SEO Image Alternative Text Generator</source>
-                <target xml:lang="fr">Générateur de texte alternatif d'image SEO</target>
-            </trans-unit>
-            <trans-unit id="stepName">
-                <source>Optimize Image Alt Texts</source>
-                <target xml:lang="fr">Optimiser les textes alternatifs des images</target>
+                <source>Image Description Generator</source>
+                <target xml:lang="fr">Générateur de descriptions d’images</target>
             </trans-unit>
             <trans-unit id="description">
-                <source><![CDATA[
-                Images boost user engagement, but search engines can't interpret visuals—they rely on alt text.<br><br>
-                The <a href="/neos/ai-assistant/alternate-description-generator" style="text-decoration:underline">Image Description Generator</a> helps you create effective descriptions for your media. This improves the searchability of extensive media libraries and by serving as a <a href="https://neosidekick.com/en/product/features/image-description-generator" target="_blank" style="text-decoration: underline;">fallback alternative text for images</a> it makes your site more accessible.<br><br>
-                To craft SEO-optimized alt texts, it's crucial to understand the page content and context. The same image can need different descriptions depending on how it's used. Since Neos NodeTypes do not automatically link image attributes to alt text properties, you must <a href="https://neosidekick.com/en/product/features/image-description-generator" target="_blank" style="text-decoration: underline;">configure these details for NEOSidekick in YAML</a>. After this setup, you can generate SEO-friendly alt texts directly in the Neos content editor. Here, you can also systematically apply these alt texts on bulk.
-                ]]></source>
-                <target xml:lang="fr"><![CDATA[
-                Les images dynamisent l’expérience utilisateur, mais les moteurs de recherche ne « voient » pas les visuels : ils s’appuient sur le texte alternatif.<br><br>
-                Le <a href="/neos/ai-assistant/alternate-description-generator" style="text-decoration:underline">Générateur de descriptions d’images</a> t’aide à rédiger des textes clairs et percutants pour tes médias. Tu améliores ainsi la visibilité de vastes bibliothèques d’images et, en les utilisant comme <a href="https://neosidekick.com/produkt/features/bildbeschreibungs-generator" target="_blank" style="text-decoration: underline;">texte alternatif de secours pour les images</a>, tu rends ton site nettement plus accessible.<br><br>
-                Pour créer de vrais textes alternatifs optimisés SEO, le contexte de la page et l’utilisation de l’image sont essentiels. Une même image peut nécessiter des formulations différentes selon l’endroit où elle apparaît. Comme les NodeTypes Neos ne relient pas automatiquement les attributs d’image aux propriétés de texte alternatif, tu dois d’abord <a href="https://neosidekick.com/produkt/features/property-text-generieren#alt-tags" target="_blank" style="text-decoration: underline;">configurer cette liaison pour NEOSidekick en YAML</a>. Une fois le paramétrage effectué, tu peux générer des textes alternatifs optimisés SEO directement dans l’éditeur de contenu Neos et les appliquer ensuite en masse de façon cohérente.
-                ]]></target>
+                <source><![CDATA[With this tool, you can create image descriptions for the media browser and save them in the title or description field of the media asses. These descriptions are optimized as image alternative texts for SEO and accessibility.]]></source>
+                <target xml:lang="fr"><![CDATA[Avec cet outil, tu peux créer des descriptions d’images pour la médiathèque et les enregistrer dans le champ titre ou description du média. Ces descriptions sont optimisées comme textes alternatifs pour le SEO et l’accessibilité.]]></target>
+            </trans-unit>
+            <trans-unit id="intro">
+                <source><![CDATA[With this tool, you can create image descriptions for the media browser and save them in the title or description field of the media asses. These descriptions are optimized as image alternative texts for SEO and accessibility. <a href="https://neosidekick.com/produkt/features/bildbeschreibungs-generator" target="_blank" style="text-decoration: underline;">Read the tutorial on how a developer can integrate them.</a>]]></source>
+                <target xml:lang="fr"><![CDATA[Avec cet outil, tu peux créer des descriptions d’images pour la médiathèque et les enregistrer dans le champ titre ou description du média. Ces descriptions sont optimisées comme textes alternatifs pour le SEO et l’accessibilité. <a href="https://neosidekick.com/produkt/features/bildbeschreibungs-generator" target="_blank" style="text-decoration: underline;">Lis le tutoriel pour savoir comment un développeur peut les intégrer.</a>]]></target>
+            </trans-unit>
+            <trans-unit id="assetListItemLabel">
+                <source>File »{0}«</source>
+                <target xml:lang="fr">Fichier « {0} »</target>
+            </trans-unit>
+            <trans-unit id="configuration.onlyAssetsInUse.label">
+                <source>Selection of images</source>
+                <target xml:lang="fr">Sélection des images</target>
+            </trans-unit>
+            <trans-unit id="configuration.onlyAssetsInUse.0">
+                <source>All images</source>
+                <target xml:lang="fr">Toutes les images</target>
+            </trans-unit>
+            <trans-unit id="configuration.onlyAssetsInUse.1">
+                <source>Only images in use</source>
+                <target xml:lang="fr">Seulement les images utilisées</target>
+            </trans-unit>
+            <trans-unit id="configuration.recommendNeosAssetCachePackage">
+                <source><![CDATA[Calculating asset usage on large websites can take a long time. We strongly recommend to install <a href="https://github.com/webandco/neos-asset-usage-cache" style="text-decoration:underline">webandco/neos-asset-usage-cache</a> in those cases.]]></source>
+                <target xml:lang="fr"><![CDATA[Le calcul de l'utilisation des images sur les grands sites web peut prendre du temps. Nous recommandons dans ces cas d'installer <a href="https://github.com/webandco/neos-asset-usage-cache" style="text-decoration:underline">webandco/neos-asset-usage-cache</a>.]]></target>
+            </trans-unit>
+            <trans-unit id="configuration.propertyName.label">
+                <source>Field to save the description in</source>
+                <target xml:lang="fr">Enregistrer la description dans</target>
+            </trans-unit>
+            <trans-unit id="configuration.itemsPerPage.label">
+                <source>Number of entries per page</source>
+                <target xml:lang="fr">Nombre d'éléments par page</target>
+            </trans-unit>
+            <trans-unit id="configuration.language.label">
+                <source>Language for the description</source>
+                <target xml:lang="fr">Langue de la description</target>
+            </trans-unit>
+            <trans-unit id="configuration.language.en">
+                <source>English</source>
+                <target xml:lang="fr">Anglais</target>
+            </trans-unit>
+            <trans-unit id="configuration.language.de">
+                <source>German</source>
+                <target xml:lang="fr">Allemand</target>
+            </trans-unit>
+            <trans-unit id="configuration.language.fr">
+                <source>French</source>
+                <target xml:lang="fr">Français</target>
+            </trans-unit>
+            <trans-unit id="configuration.language.es">
+                <source>Spanish</source>
+                <target xml:lang="fr">Espagnol</target>
+            </trans-unit>
+            <trans-unit id="configuration.language.it">
+                <source>Italian</source>
+                <target xml:lang="fr">Italien</target>
             </trans-unit>
         </body>
     </file>

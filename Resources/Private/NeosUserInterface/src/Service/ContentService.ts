@@ -16,7 +16,6 @@ export const createContentService = (globalRegistry: GlobalRegistry, store: Stor
 export class ContentService {
     private globalRegistry: GlobalRegistry;
     private store: Store;
-    private guestFrameContentDocument: Document | null = null;
     public nodeTypesRegistry;
     public externalService: ApiService;
 
@@ -28,34 +27,47 @@ export class ContentService {
         this.externalService = globalRegistry.get('NEOSidekick.AiAssistant').get('externalService');
     }
 
-    getGuestFrameContentDocument = async (): Promise<Document | null> => {
-        // Bounded wait: an unreachable or never-finishing guest frame used to spin these
-        // polling loops forever, leaving generate buttons in an endless loading state.
-        const deadline = Date.now() + 15000;
-        let guestFrame = document.getElementsByName('neos-content-main')[0] as HTMLIFrameElement;
-        while (!guestFrame) {
-            if (Date.now() > deadline) {
-                throw new AiAssistantError('The content frame did not become available.', '1752040000001')
-            }
-            await new Promise(resolve => setTimeout(resolve, 100));
-            guestFrame = document.getElementsByName('neos-content-main')[0] as HTMLIFrameElement;
+    /**
+     * The document in the content canvas, or null while there is none to read: no frame yet,
+     * the blank document before the first page, or a page that is still being parsed.
+     *
+     * Never waits. Neos sets the canvas source again and merges the page's nodes once the
+     * guest frame has loaded (initializeGuestFrame), so whoever reacts to those actions gets
+     * another chance with the loaded page. Waiting here used to end in an error on pages that
+     * took longer than its deadline to load, while the page context was ready a moment later.
+     */
+    getLoadedGuestFrameDocument = (): Document | null => {
+        const guestFrame = document.getElementsByName('neos-content-main')[0] as HTMLIFrameElement | undefined;
+        const guestFrameDocument = guestFrame?.contentDocument;
+        if (!guestFrameDocument || guestFrameDocument.readyState === 'loading' || guestFrameDocument.location?.href === 'about:blank') {
+            return null;
         }
-        while (!guestFrame.contentDocument || guestFrame.contentDocument.readyState === 'loading' || !guestFrame?.contentDocument?.title) {
+        return guestFrameDocument;
+    }
+
+    /**
+     * Waits for the page in the content canvas, for a generation the editor started. Bounded,
+     * so a canvas that never finishes loading ends the generate button's spinner with an error.
+     */
+    private waitForLoadedGuestFrameDocument = async (): Promise<Document> => {
+        const deadline = Date.now() + 15000;
+        let guestFrameDocument = this.getLoadedGuestFrameDocument();
+        while (!guestFrameDocument) {
             if (Date.now() > deadline) {
                 throw new AiAssistantError('The page content did not finish loading.', '1752040000002')
             }
             await new Promise(resolve => setTimeout(resolve, 100));
+            guestFrameDocument = this.getLoadedGuestFrameDocument();
         }
-        this.guestFrameContentDocument = guestFrame?.contentDocument;
-        return this.guestFrameContentDocument;
+        return guestFrameDocument;
     }
 
     getGuestFrameDocumentTitle = async (): Promise<string> => {
-        return <string>(await this.getGuestFrameContentDocument())?.title;
+        return (await this.waitForLoadedGuestFrameDocument()).title;
     }
 
     getGuestFrameDocumentHtml = async (): Promise<string> => {
-        return <string>(await this.getGuestFrameContentDocument())?.body?.innerHTML;
+        return (await this.waitForLoadedGuestFrameDocument()).body?.innerHTML ?? '';
     }
 
     getCurrentDocumentNode = (): Node => {

@@ -1,0 +1,14 @@
+/**
+ * The Neos 8 rich text toolbar wraps the buttons that do not fit into further rows, but the
+ * content canvas that follows paints over them: at narrow canvas widths (a laptop with the
+ * assistant open) the formatting buttons and the generate button were out of reach. Lift the
+ * toolbar above the canvas so its extra rows lie over the top of the page while editing.
+ * Neos 9 lays out this toolbar differently and is not affected.
+ */
+[class*="_secondaryToolbar"]:has(> [class*="_secondaryToolbar__rightHandedActions"]) {
+  z-index: 2;
+}
+
+[class*="_secondaryToolbar"]:has(> [class*="_secondaryToolbar__rightHandedActions"]) > div:first-child {
+  background-color: #141414;
+}

@@ -3,6 +3,7 @@ import RegenerateButton from "./Components/RegenerateButton/RegenerateButton";
 import AiButton from "./Components/AiButton/AiButton";
 import AiModal from "./Components/AiModal/AiModal";
 import AiModify from "./Components/NodeToolbar/NodeToolbar.AiModify";
+import "./manifest.richToolbar.css";
 
 export default (globalRegistry: GlobalRegistry) => {
     const ckEditorRegistry = globalRegistry.get('ckEditor5');

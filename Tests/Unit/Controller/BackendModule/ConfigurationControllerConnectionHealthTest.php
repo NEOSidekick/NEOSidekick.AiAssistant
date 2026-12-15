@@ -8,6 +8,7 @@ use Neos\Flow\Mvc\Controller\ControllerContext;
 use Neos\Flow\Mvc\FlashMessage\FlashMessageContainer;
 use Neos\Flow\Security\Context as SecurityContext;
 use Neos\Fusion\View\FusionView;
+use Neos\Neos\Service\UserService;
 use NEOSidekick\AiAssistant\Controller\BackendModule\ConfigurationController;
 use NEOSidekick\AiAssistant\EelHelper\NEOSidekickInternalHelper;
 use NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService;
@@ -135,11 +136,15 @@ class ConfigurationControllerConnectionHealthTest extends TestCase
         $agentTokenService = $this->createMock(AgentTokenService::class);
         $agentTokenService->method('generateEmbedToken')->willReturn('embed-token');
 
+        $userService = $this->createMock(UserService::class);
+        $userService->method('getInterfaceLanguage')->willReturn('fr');
+
         $this->setProtectedProperty($controller, 'agentSigningKeyPushService', $pushService);
         $this->setProtectedProperty($controller, 'securityContext', $securityContext);
         $this->setProtectedProperty($controller, 'controllerContext', $controllerContext);
         $this->setProtectedProperty($controller, 'neosidekickInternalHelper', $internalHelper);
         $this->setProtectedProperty($controller, 'agentTokenService', $agentTokenService);
+        $this->setProtectedProperty($controller, 'userService', $userService);
         $this->setProtectedProperty($controller, 'logger', $this->createMock(LoggerInterface::class));
         $this->setProtectedProperty($controller, 'apiKey', 'test-api-key');
         $this->setProtectedProperty($controller, 'apiDomain', 'https://api.neosidekick.test');

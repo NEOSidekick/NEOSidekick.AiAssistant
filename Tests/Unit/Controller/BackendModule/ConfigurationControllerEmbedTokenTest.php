@@ -9,6 +9,7 @@ use Neos\Flow\Mvc\FlashMessage\FlashMessageContainer;
 use Neos\Flow\Mvc\Routing\UriBuilder;
 use Neos\Flow\Security\Context as SecurityContext;
 use Neos\Fusion\View\FusionView;
+use Neos\Neos\Service\UserService;
 use NEOSidekick\AiAssistant\Controller\BackendModule\ConfigurationController;
 use NEOSidekick\AiAssistant\EelHelper\NEOSidekickInternalHelper;
 use NEOSidekick\AiAssistant\Exception\AgentTokenException;
@@ -37,6 +38,7 @@ class ConfigurationControllerEmbedTokenTest extends TestCase
         $assignments = $this->renderIndexAction($tokenService);
 
         self::assertSame('header.payload.signature', $assignments['embedToken']);
+        self::assertSame('fr', $assignments['interfaceLanguage']);
     }
 
     #[Test]
@@ -97,6 +99,9 @@ class ConfigurationControllerEmbedTokenTest extends TestCase
         $controllerContext = $this->createMock(ControllerContext::class);
         $controllerContext->method('getFlashMessageContainer')->willReturn(new FlashMessageContainer());
 
+        $userService = $this->createMock(UserService::class);
+        $userService->method('getInterfaceLanguage')->willReturn('fr');
+
         $controller = new ConfigurationController();
         $this->setProperty($controller, 'view', $view);
         $this->setProperty($controller, 'securityContext', $securityContext);
@@ -107,6 +112,7 @@ class ConfigurationControllerEmbedTokenTest extends TestCase
         $this->setProperty($controller, 'neosidekickInternalHelper', $internalHelper);
         $this->setProperty($controller, 'agentSigningKeyPushService', $pushService);
         $this->setProperty($controller, 'agentTokenService', $tokenService);
+        $this->setProperty($controller, 'userService', $userService);
         $this->setProperty($controller, 'logger', $logger ?? $this->createMock(LoggerInterface::class));
 
         $controller->indexAction();

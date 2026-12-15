@@ -58,6 +58,7 @@ class ConfigurationController extends AbstractFusionViewController
         $this->view->assign('apiDomain', $this->apiDomain);
         $this->view->assign('siteDomain', $this->getSiteDomain());
         $this->view->assign('embedToken', $this->getEmbedToken());
+        $this->view->assign('interfaceLanguage', $this->userService->getInterfaceLanguage());
         $this->view->assign('isAdministrator', $isAdministrator);
         $this->view->assign('connectionHealth', $this->getConnectionHealth());
     }

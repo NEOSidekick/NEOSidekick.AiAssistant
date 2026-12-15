@@ -22,6 +22,10 @@
                 Pour créer de vrais textes alternatifs optimisés SEO, le contexte de la page et l’utilisation de l’image sont essentiels. Une même image peut nécessiter des formulations différentes selon l’endroit où elle apparaît. Comme les NodeTypes Neos ne relient pas automatiquement les attributs d’image aux propriétés de texte alternatif, tu dois d’abord <a href="https://neosidekick.com/produkt/features/property-text-generieren#alt-tags" target="_blank" style="text-decoration: underline;">configurer cette liaison pour NEOSidekick en YAML</a>. Une fois le paramétrage effectué, tu peux générer des textes alternatifs optimisés SEO directement dans l’éditeur de contenu Neos et les appliquer ensuite en masse de façon cohérente.
                 ]]></target>
             </trans-unit>
+            <trans-unit id="overviewDescription">
+                <source>Search engines cannot interpret images, they rely on alt texts. With this tool, you can generate SEO-friendly alt texts for the images on your pages and apply them in bulk.</source>
+                <target xml:lang="fr">Les moteurs de recherche ne « voient » pas les images, ils s’appuient sur le texte alternatif. Avec cet outil, tu génères des textes alternatifs optimisés SEO pour les images de tes pages et tu les appliques en masse.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

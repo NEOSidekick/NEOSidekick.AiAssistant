@@ -22,6 +22,10 @@
                 Um SEO-optimierte Alt-Texte zu schreiben, musst man den Kontext und die Bildposition auf der Seite verstehen. Dasselbe Bild braucht je nach Nutzung unterschiedliche Beschreibungen. Da Neos NodeTypes die Bildattribute nicht automatisch mit den Alt-Text-Eigenschaften verknüpfen, musst du diese <a href="https://neosidekick.com/produkt/features/property-text-generieren#alt-tags" target="_blank" style="text-decoration: underline;">Verbindung für NEOSidekick in YAML konfigurieren</a>. Nach der Einrichtung kannst du direkt im Neos-Content-Editor SEO-freundliche Alt-Texte generieren.Hier kannst du diese Alt-Texte auch systematisch in großen Mengen anwenden.
                 ]]></target>
             </trans-unit>
+            <trans-unit id="overviewDescription">
+                <source>Search engines cannot interpret images, they rely on alt texts. With this tool, you can generate SEO-friendly alt texts for the images on your pages and apply them in bulk.</source>
+                <target xml:lang="de">Suchmaschinen können mit Bildern nichts anfangen, sie brauchen Alt-Texte. Mit diesem Tool kannst du SEO-freundliche Alt-Texte für die Bilder deiner Seiten generieren und in großen Mengen anwenden.</target>
+            </trans-unit>
         </body>
     </file>
 </xliff>

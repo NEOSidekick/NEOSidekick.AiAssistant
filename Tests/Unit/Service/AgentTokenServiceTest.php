@@ -26,6 +26,7 @@ use NEOSidekick\AiAssistant\Service\AgentTokenService;
 use NEOSidekick\AiAssistant\Tests\Unit\Fixtures\InMemoryAgentSigningKeyRecordRepository;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use ReflectionProperty;
 use UnexpectedValueException;
 
@@ -269,8 +270,43 @@ class AgentTokenServiceTest extends TestCase
     public function aFailedEmbedTokenMintIsReportedGenericallyToo(): void
     {
         $failingKeyPairService = $this->createMock(AgentKeyPairService::class);
+        $failingKeyPairService->method('hasKeyPair')->willReturn(true);
         $failingKeyPairService->method('getPrivateKeyPem')
             ->willThrowException(new \RuntimeException('Base table or view not found: agentsigningkey'));
+        $this->injectProperty($this->service, AgentTokenService::class, 'agentKeyPairService', $failingKeyPairService);
+
+        try {
+            $this->service->generateEmbedToken();
+            self::fail('Expected an AgentTokenException');
+        } catch (AgentTokenException $e) {
+            self::assertSame(500, $e->getStatusCode());
+            self::assertMatchesRegularExpression('/^Failed to generate embed token\. Reference: [0-9a-f]{8}$/', $e->getMessage());
+        }
+    }
+
+    /**
+     * Before the first authorization no keypair exists, and the editor's first page load asks
+     * for an embed token all the same. That is the expected state of a fresh installation, so
+     * there is no token, no error and nothing in the error log.
+     */
+    #[Test]
+    public function anInstallationWithoutKeypairMintsNoEmbedTokenAndLogsNoError(): void
+    {
+        $keylessKeyPairService = $this->createKeyPairService(new InMemoryAgentSigningKeyRecordRepository());
+        $this->injectProperty($this->service, AgentTokenService::class, 'agentKeyPairService', $keylessKeyPairService);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('error');
+        $this->injectProperty($this->service, AgentTokenService::class, 'logger', $logger);
+
+        self::assertNull($this->service->generateEmbedToken());
+    }
+
+    #[Test]
+    public function aSigningKeyStorageFailureIsStillReportedAsAFailedEmbedTokenMint(): void
+    {
+        $failingKeyPairService = $this->createMock(AgentKeyPairService::class);
+        $failingKeyPairService->method('hasKeyPair')
+            ->willThrowException(new AgentSigningKeyStorageException('The agent signing key row could not be loaded.', 1757000020));
         $this->injectProperty($this->service, AgentTokenService::class, 'agentKeyPairService', $failingKeyPairService);
 
         try {

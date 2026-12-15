@@ -39,6 +39,14 @@ export default (globalRegistry: object, store: Store, iFrameApiService: IFrameAp
                 requiredChangedEvent = true;
             }
 
+            // While the canvas is loading there is no page to describe yet. Skip instead of
+            // waiting: Neos sets the source again once the page has loaded, which runs this
+            // again, and a page change seen here stays marked until then.
+            const guestFrameDocument = contentService.getLoadedGuestFrameDocument();
+            if (!guestFrameDocument) {
+                return;
+            }
+
             const nodeTypesRegistry = globalRegistry.get('@neos-project/neos-ui-contentrepository')
             const state = store.getState();
 
@@ -71,8 +79,8 @@ export default (globalRegistry: object, store: Store, iFrameApiService: IFrameAp
 
             const data = {
                 'url': previewUrl,
-                'title': currentDocumentNode?.properties?.title || await contentService.getGuestFrameDocumentTitle(),
-                'content': await contentService.getGuestFrameDocumentHtml(),
+                'title': currentDocumentNode?.properties?.title || guestFrameDocument.title,
+                'content': guestFrameDocument.body?.innerHTML ?? '',
                 'structuredContent': relevantNodes,
                 'targetAudience': await contentService.getCurrentDocumentTargetAudience(),
                 'pageBriefing': await contentService.getCurrentDocumentPageBriefing(),

@@ -130,7 +130,7 @@ export class ContentService {
                 }
                 // Functions
                 const DocumentUri = async () => {
-                    const doc = await this.getGuestFrameContentDocument();
+                    const doc = await this.waitForLoadedGuestFrameDocument();
                     return doc?.querySelector<HTMLMetaElement>('meta[name="neosidekick-document-uri"]')?.content || doc?.URL;
                 };
                 const AssetUri = this.getImageMetadata

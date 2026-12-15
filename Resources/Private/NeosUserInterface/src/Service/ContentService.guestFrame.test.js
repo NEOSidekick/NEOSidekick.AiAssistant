@@ -17,7 +17,7 @@ function createContentService(guestFrame) {
     const {ContentService} = loadModule(readFileSync(new URL('./ContentService.ts', import.meta.url), 'utf8'), {
         '@neos-project/neos-ui-backend-connector': {default: {}},
         '../AiAssistantError': {__esModule: true, default: AiAssistantError},
-        '@neos-project/neos-ui-redux-store': {actions: {}, selectors: {}},
+        '@neos-project/neos-ui-redux-store': {actions: {}, selectors: {UI: {Inspector: {transientValues: () => ({})}}}},
         'immer': {produce: () => undefined},
         'lodash.mapvalues': () => undefined,
         './ApiService': {},
@@ -63,4 +63,12 @@ test('a generation waits for the page and gives up with an error after 15 s', as
     const failure = assert.rejects(content, {message: 'The page content did not finish loading.'});
     await vi.advanceTimersByTimeAsync(15200);
     await failure;
+});
+
+test('SidekickClientEval:DocumentUri() reads the URI of the loaded page', async () => {
+    const node = {properties: {}};
+    const withMeta = {...page, URL: 'https://example.test/bergab?preview', querySelector: () => ({content: 'https://example.test/bergab'})};
+    assert.equal(await createContentService(frameWith(withMeta)).processClientEval('SidekickClientEval:DocumentUri()', node, node), 'https://example.test/bergab');
+    const withoutMeta = {...withMeta, querySelector: () => null};
+    assert.equal(await createContentService(frameWith(withoutMeta)).processClientEval('SidekickClientEval:DocumentUri()', node, node), 'https://example.test/bergab?preview');
 });

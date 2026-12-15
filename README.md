@@ -7,9 +7,7 @@ Describe the page you need. NEOSidekick drafts it in your Neos workspace, finds 
 media library and writes the SEO title. Then you open Workspace Review, see what changed and
 choose what goes live.
 
-![The NEOSidekick agent adds a heading and introduction directly to a page in the Neos editor.](https://neosidekick.com/_Resources/Persistent/6/c/8/0/6c80402d92cfc6800f41b7b6eaa6064b16c4b2c0/NEOSidekick%20Redaktionssystem-Agent-Teaser.gif)
-
-*Watch the agent add content directly to a page in Neos.* [Watch the full demo in German](https://www.youtube.com/watch?v=w-yGlYy26y0)
+[![Watch the full product tour. NEOSidekick updates an address across six pages in Neos and shows the changes for review.](docs/teaser-en.gif)](https://neosidekick.com/videos/product-tour.mp4)
 
 ## Contents
 

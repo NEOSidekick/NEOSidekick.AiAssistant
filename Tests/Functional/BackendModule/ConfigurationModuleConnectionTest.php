@@ -109,6 +109,12 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function theSettingsIframeNamesTheLanguageOfTheBackend(): void
+    {
+        self::assertStringContainsString('&amp;interfaceLanguage=fr"', $this->renderConfigurationModule(true));
+    }
+
+    #[Test]
     public function theSettingsIframeAllowsCopyingConnectionDetails(): void
     {
         self::assertMatchesRegularExpression('/<iframe\b[^>]*\ballow="clipboard-write"/', $this->renderConfigurationModule(true));
@@ -320,6 +326,7 @@ class ConfigurationModuleConnectionTest extends FunctionalTestCase
         $view->assign('apiDomain', 'https://api.neosidekick.com');
         $view->assign('siteDomain', '');
         $view->assign('embedToken', $embedToken);
+        $view->assign('interfaceLanguage', 'fr');
         $view->assign('isAdministrator', $isAdministrator);
         $view->assign('connectionHealth', $connectionHealth);
 

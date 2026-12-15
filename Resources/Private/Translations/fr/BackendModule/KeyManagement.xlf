@@ -20,11 +20,11 @@
             </trans-unit>
             <trans-unit id="needsNewKey.missing" xml:space="preserve">
                 <source>The stored key cannot be used. Restore a backup, or give this installation a new key.</source>
-                <target xml:lang="fr" state="translated">La clé enregistrée est inutilisable. Restaurez une sauvegarde ou donnez une nouvelle clé à cette installation.</target>
+                <target xml:lang="fr" state="translated">La clé enregistrée est inutilisable. Restaure une sauvegarde ou donne une nouvelle clé à cette installation.</target>
             </trans-unit>
             <trans-unit id="needsNewKey.revoked" xml:space="preserve">
                 <source>This installation's key was replaced somewhere else, often on a copy of this database. Give this installation a new key.</source>
-                <target xml:lang="fr" state="translated">La clé de cette installation a été remplacée ailleurs, souvent sur une copie de cette base de données. Donnez-lui une nouvelle clé.</target>
+                <target xml:lang="fr" state="translated">La clé de cette installation a été remplacée ailleurs, souvent sur une copie de cette base de données. Donne-lui une nouvelle clé.</target>
             </trans-unit>
             <trans-unit id="needsNewKey.button" xml:space="preserve">
                 <source>Give this installation a new key</source>
@@ -36,11 +36,11 @@
             </trans-unit>
             <trans-unit id="checkFailed.expired" xml:space="preserve">
                 <source>The server clock of this installation is off. Ask your hosting provider to fix the time, then reload.</source>
-                <target xml:lang="fr" state="translated">L'horloge du serveur de cette installation est décalée. Demandez à votre hébergeur de la corriger, puis rechargez la page.</target>
+                <target xml:lang="fr" state="translated">L'horloge du serveur de cette installation est décalée. Demande à ton hébergeur de la corriger, puis recharge la page.</target>
             </trans-unit>
             <trans-unit id="checkFailed.generic" xml:space="preserve">
                 <source>The connection check did not complete. Reload; if this persists, see Technical details.</source>
-                <target xml:lang="fr" state="translated">La vérification de la connexion n'a pas abouti. Rechargez la page ; si cela persiste, voyez les détails techniques.</target>
+                <target xml:lang="fr" state="translated">La vérification de la connexion n'a pas abouti. Recharge la page ; si cela persiste, vois les détails techniques.</target>
             </trans-unit>
             <trans-unit id="checkFailed.button" xml:space="preserve">
                 <source>Check again</source>
@@ -84,7 +84,7 @@
             </trans-unit>
             <trans-unit id="question.intro" xml:space="preserve">
                 <source>This installation answers on {0}. NEOSidekick registered it as {1}. Choose below what applies: a new address of this installation, a copy or a move.</source>
-                <target xml:lang="fr" state="translated">Cette installation répond sur {0}. NEOSidekick l'a enregistrée comme {1}. Choisissez ci-dessous ce qui s'applique : une nouvelle adresse de cette installation, une copie ou un déménagement.</target>
+                <target xml:lang="fr" state="translated">Cette installation répond sur {0}. NEOSidekick l'a enregistrée comme {1}. Choisis ci-dessous ce qui s'applique : une nouvelle adresse de cette installation, une copie ou un déménagement.</target>
             </trans-unit>
             <trans-unit id="answer1.title" xml:space="preserve">
                 <source>Same installation, new web address</source>
@@ -96,7 +96,7 @@
             </trans-unit>
             <trans-unit id="answer1.body2" xml:space="preserve">
                 <source>Add {0} as a domain for the site you are editing in Neos &gt; Sites. Then open this page once on {1}, and reload it here afterwards. The new address may ask you to log in again.</source>
-                <target xml:lang="fr" state="translated">Ajoutez {0} comme domaine du site que vous éditez dans Neos &gt; Sites. Ouvrez ensuite cette page une fois sur {1}, puis rechargez-la ici. La nouvelle adresse vous demandera peut-être de vous reconnecter.</target>
+                <target xml:lang="fr" state="translated">Ajoute {0} comme domaine du site que tu édites dans Neos &gt; Sites. Ouvre ensuite cette page une fois sur {1}, puis recharge-la ici. La nouvelle adresse te demandera peut-être de te reconnecter.</target>
             </trans-unit>
             <trans-unit id="answer1.button" xml:space="preserve">
                 <source>Open Sites module</source>
@@ -124,7 +124,7 @@
             </trans-unit>
             <trans-unit id="answer3.body2" xml:space="preserve">
                 <source>Only choose this if {0} is really gone: it will be disconnected from NEOSidekick and its editors lose the assistant.</source>
-                <target xml:lang="fr" state="translated">Ne choisissez ceci que si {0} a vraiment disparu : cette adresse sera déconnectée de NEOSidekick et ses éditeurs perdront l'assistant.</target>
+                <target xml:lang="fr" state="translated">Ne choisis ceci que si {0} a vraiment disparu : cette adresse sera déconnectée de NEOSidekick et ses éditeurs perdront l'assistant.</target>
             </trans-unit>
             <trans-unit id="answer3.button" xml:space="preserve">
                 <source>Disconnect the old address and register this one</source>
@@ -176,11 +176,11 @@
             </trans-unit>
             <trans-unit id="failure.chainDomainMismatchHint" xml:space="preserve">
                 <source>The key is registered for {0}; this page reports another address. If this is a copy, give it its own key here. If this is the original, open this page on {0} so that the waiting key change is completed.</source>
-                <target xml:lang="fr" state="translated">La clé est enregistrée pour {0} ; cette page annonce une autre adresse. Si c'est une copie, donnez-lui ici sa propre clé. Si c'est l'original, ouvrez cette page sur {0} pour que le changement de clé en attente soit terminé.</target>
+                <target xml:lang="fr" state="translated">La clé est enregistrée pour {0} ; cette page annonce une autre adresse. Si c'est une copie, donne-lui ici sa propre clé. Si c'est l'original, ouvre cette page sur {0} pour que le changement de clé en attente soit terminé.</target>
             </trans-unit>
             <trans-unit id="failure.chainDomainMismatchHintGeneric" xml:space="preserve">
                 <source>The key is registered for another address than the one this page reports. If this is a copy, give it its own key here. If this is the original, open this page on the registered address so that the waiting key change is completed.</source>
-                <target xml:lang="fr" state="translated">La clé est enregistrée pour une autre adresse que celle annoncée par cette page. Si c'est une copie, donnez-lui ici sa propre clé. Si c'est l'original, ouvrez cette page sur l'adresse enregistrée pour que le changement de clé en attente soit terminé.</target>
+                <target xml:lang="fr" state="translated">La clé est enregistrée pour une autre adresse que celle annoncée par cette page. Si c'est une copie, donne-lui ici sa propre clé. Si c'est l'original, ouvre cette page sur l'adresse enregistrée pour que le changement de clé en attente soit terminé.</target>
             </trans-unit>
             <trans-unit id="signingKey.status.reenrolled" xml:space="preserve">
                 <source>Registered as a new installation. Connected tools and editors have to be reconnected.</source>
@@ -188,7 +188,7 @@
             </trans-unit>
             <trans-unit id="signingKey.regenerate.unusableAbort" xml:space="preserve">
                 <source>The key was not changed: the stored key cannot be used. Restore a backup, or give this installation a new key.</source>
-                <target xml:lang="fr" state="translated">La clé n'a pas été modifiée : la clé enregistrée est inutilisable. Restaurez une sauvegarde ou donnez une nouvelle clé à cette installation.</target>
+                <target xml:lang="fr" state="translated">La clé n'a pas été modifiée : la clé enregistrée est inutilisable. Restaure une sauvegarde ou donne une nouvelle clé à cette installation.</target>
             </trans-unit>
             <trans-unit id="signingKey.regenerate.success" xml:space="preserve">
                 <source>The key was replaced. This installation now identifies itself with the new key.</source>
@@ -196,7 +196,7 @@
             </trans-unit>
             <trans-unit id="signingKey.regenerate.unconfirmed" xml:space="preserve">
                 <source>The key was changed, but NEOSidekick reports it as {0}. Open key management again to finish the change.</source>
-                <target xml:lang="fr" state="translated">La clé a été modifiée, mais NEOSidekick la signale comme {0}. Rouvrez la gestion des clés pour terminer la modification.</target>
+                <target xml:lang="fr" state="translated">La clé a été modifiée, mais NEOSidekick la signale comme {0}. Rouvre la gestion des clés pour terminer la modification.</target>
             </trans-unit>
             <trans-unit id="signingKey.relabel.success" xml:space="preserve">
                 <source>This installation is now registered under its current domain. Connected tools keep working.</source>
@@ -204,11 +204,11 @@
             </trans-unit>
             <trans-unit id="signingKey.relabel.pending" xml:space="preserve">
                 <source>A key change is still waiting for NEOSidekick. Reload this page until it is finished, then try again.</source>
-                <target xml:lang="fr" state="translated">Un changement de clé attend encore NEOSidekick. Rechargez cette page jusqu'à ce qu'il soit terminé, puis réessayez.</target>
+                <target xml:lang="fr" state="translated">Un changement de clé attend encore NEOSidekick. Recharge cette page jusqu'à ce qu'il soit terminé, puis réessaie.</target>
             </trans-unit>
             <trans-unit id="signingKey.relabel.noRegisteredDomain" xml:space="preserve">
                 <source>NEOSidekick did not report a registered domain for this installation. Reload this page and try again.</source>
-                <target xml:lang="fr" state="translated">NEOSidekick n'a signalé aucun domaine enregistré pour cette installation. Rechargez cette page et réessayez.</target>
+                <target xml:lang="fr" state="translated">NEOSidekick n'a signalé aucun domaine enregistré pour cette installation. Recharge cette page et réessaie.</target>
             </trans-unit>
         </body>
     </file>

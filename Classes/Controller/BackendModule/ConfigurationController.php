@@ -85,8 +85,9 @@ class ConfigurationController extends AbstractFusionViewController
      * Mints the short-lived embed token the settings iframe carries, so the embedded page knows
      * which editor - not merely which account - is looking at it.
      *
-     * A failure (no signing keypair, legacy install) is not fatal: the token is omitted and the
-     * module still renders, with the editor-scoped section hidden.
+     * Without a signing keypair (before the first authorization) there is no token, and a
+     * failure is not fatal either: the token is omitted and the module still renders, with the
+     * editor-scoped section hidden.
      *
      * @return string|null
      */

@@ -222,13 +222,21 @@ class AgentTokenService
      * exactly, and on nothing else being present. It omits iss/sub/account_id by design, so an
      * embed token can never resemble an access JWT.
      *
+     * Null while no signing keypair exists: a fresh installation has none until the first
+     * authorization, or the chat's handshake, creates and pushes it. Minting never creates
+     * one itself, because the backend accepts no token signed with a key it was not sent.
+     *
      * @throws AgentTokenException When no backend user is authenticated or signing fails
      */
-    public function generateEmbedToken(): string
+    public function generateEmbedToken(): ?string
     {
         [$user] = $this->requireAuthenticatedUserAndAccount();
 
         try {
+            if (!$this->agentKeyPairService->hasKeyPair()) {
+                return null;
+            }
+
             $issuedAt = time();
 
             return JWT::encode(

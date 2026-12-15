@@ -24,7 +24,13 @@ body {
   }
 }
 
-@media screen and (max-width: 1375px) {
+/*
+ * Below 1200 px the open assistant takes the whole window. From 1200 px on (laptops at 1280 px
+ * included) it stays beside the editor at 302 px; editors who need a wider canvas collapse the
+ * page tree or the inspector. Tablets in landscape (1180 and 1194 px) stay below and get the
+ * full width.
+ */
+@media screen and (max-width: 1199px) {
   .neosidekick_appWrapper--sidebar-open {
     grid-template-columns: 0 100%;
   }
@@ -97,7 +103,7 @@ body:has(> section[role="dialog"]) .neosidekick_appWrapper--sidebar-fullscreen .
   z-index: 1;
 }
 
-@media screen and (max-width: 1375px) {
+@media screen and (max-width: 1199px) {
   #appContainer:has(.neosidekick_appWrapper--sidebar-open) ~ section[role="dialog"] {
     width: 100%;
   }
@@ -163,7 +169,7 @@ body:has(> section[role="dialog"]) .neosidekick_appWrapper--sidebar-fullscreen .
 }
 
 /* Below this width the open sidebar is always fullscreen: there is nothing to resize. */
-@media screen and (max-width: 1375px) {
+@media screen and (max-width: 1199px) {
   .neosidekick_sideBar__resizeHandle {
     display: none;
   }

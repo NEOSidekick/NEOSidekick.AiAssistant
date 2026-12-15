@@ -30,6 +30,9 @@ use Throwable;
  * The Neos UI plugin fetches a token here at iframe-src construction time and
  * again for every postMessage re-issuance request from the embedded assistant;
  * the token gates the Laravel bootstrap's authBindingToken release.
+ * Before the first authorization there is no signing keypair and the answer is
+ * {"embed_token": null}: an expected state, not a server error. The assistant then asks
+ * the editor to authorize.
  *
  * The handshake is also a push path, but only when the request carries a JSON
  * body: the plugin's plain first-load fetch (no body) never pushes, while the

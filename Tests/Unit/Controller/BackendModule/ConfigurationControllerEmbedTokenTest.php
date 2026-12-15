@@ -40,6 +40,20 @@ class ConfigurationControllerEmbedTokenTest extends TestCase
     }
 
     #[Test]
+    public function anInstallationWithoutKeypairAssignsNullWithoutAWarning(): void
+    {
+        $tokenService = $this->createMock(AgentTokenService::class);
+        $tokenService->method('generateEmbedToken')->willReturn(null);
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('warning');
+
+        $assignments = $this->renderIndexAction($tokenService, $logger);
+
+        self::assertNull($assignments['embedToken']);
+    }
+
+    #[Test]
     public function aFailedMintAssignsNullAndLeavesTheOtherViewVariablesUntouched(): void
     {
         $tokenService = $this->createMock(AgentTokenService::class);

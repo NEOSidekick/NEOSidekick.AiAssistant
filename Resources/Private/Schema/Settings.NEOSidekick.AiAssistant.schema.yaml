@@ -37,6 +37,11 @@ properties:
       includedProperties: { type: [array, 'null'], items: { type: string } }
   chatSidebarEnabled: { type: boolean }
   languageDimensionName: { type: string }
+  mediaUpload:
+    type: dictionary
+    additionalProperties: false
+    properties:
+      allowedPrivateHosts: { type: [array, 'null'], items: { type: string } }
   altTextGeneratorModule:
     type: dictionary
     additionalProperties: false

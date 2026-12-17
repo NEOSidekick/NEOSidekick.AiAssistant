@@ -469,4 +469,4 @@ The argument `writingStyle` (for example `writingStyle: 'tech_advocate'`) still 
 
 # License
 
-This package is licensed under the GNU General Public License v3.0 or later, see [LICENSE](LICENSE). The AI features use the NEOSidekick service, which needs an API key from one of our [free or paid plans](https://neosidekick.com/preise). For feature wishes, write to [support@neosidekick.com](mailto:support@neosidekick.com).
+This package is licensed under the GNU General Public License v3.0 or later, see [LICENSE](LICENSE). The AI features use the NEOSidekick service, which needs an API key from one of our [plans](https://neosidekick.com/preise). For feature wishes, write to [support@neosidekick.com](mailto:support@neosidekick.com).

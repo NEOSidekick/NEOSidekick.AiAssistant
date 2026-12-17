@@ -4,9 +4,26 @@
  * assistant open) the formatting buttons and the generate button were out of reach. Lift the
  * toolbar above the canvas so its extra rows lie over the top of the page while editing.
  * Neos 9 lays out this toolbar differently and is not affected.
+ *
+ * Keep this at 1: in Neos 8.4 the right sidebar has z-index 1 and follows the toolbar in the
+ * DOM, so it still lies above the toolbar.
  */
 [class*="_secondaryToolbar"]:has(> [class*="_secondaryToolbar__rightHandedActions"]) {
-  z-index: 2;
+  z-index: 1;
+}
+
+/*
+ * A collapsed sidebar leaves only its toggle arrow, which lies over the toolbar's outer 46 px.
+ * Both follow the toolbar in the DOM, so the same level puts them above it. Neos 8.3 gives
+ * neither of them a z-index, Neos 8.4 only the right sidebar.
+ */
+[class*="_secondaryToolbar"] ~ [class*="_leftSideBar__header"] {
+  position: relative;
+  z-index: 1;
+}
+
+[class*="_secondaryToolbar"] ~ [class*="_rightSideBar--isHidden"] {
+  z-index: 1;
 }
 
 [class*="_secondaryToolbar"]:has(> [class*="_secondaryToolbar__rightHandedActions"]) > div:first-child {

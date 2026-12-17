@@ -300,7 +300,7 @@ export class ContentService {
             }
 
             if (!this.externalService.hasApiKey()) {
-                throw new AiAssistantError('This feature is not available in the free version.', '1688157373215')
+                throw new AiAssistantError('This feature needs a valid license key. Try NEOSidekick free for 14 days: https://neosidekick.com/en/pricing', '1688157373215')
             }
         } catch (e) {
             const i18nRegistry = this.globalRegistry.get('i18n')

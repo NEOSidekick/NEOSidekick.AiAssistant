@@ -71,7 +71,7 @@ export class ApiService {
 
     fetch = async (path: string, options: object = {}) => {
         if (!this.apiKey) {
-            throw new AiAssistantError('This feature is not available in the free version.', '1688157373215')
+            throw new AiAssistantError('This feature needs a valid license key. Try NEOSidekick free for 14 days: https://neosidekick.com/en/pricing', '1688157373215')
         }
 
         let response;

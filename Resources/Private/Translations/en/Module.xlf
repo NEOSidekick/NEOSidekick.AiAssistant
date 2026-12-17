@@ -33,7 +33,7 @@
                 <source>This module is not configured correctly. Please consult the documentation!</source>
             </trans-unit>
             <trans-unit id="error.noApiKey">
-                <source>This feature is not available in the free version of NEOSidekick. Sign up for a free trial at: https://neosidekick.com/en/pricing.</source>
+                <source>This feature needs a valid license key. Try NEOSidekick free for 14 days: https://neosidekick.com/en/pricing</source>
             </trans-unit>
             <trans-unit id="error.assetMultipleEditableProperties">
                 <source>Expected only one editable property for an asset</source>

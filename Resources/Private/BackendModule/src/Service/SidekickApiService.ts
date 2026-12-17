@@ -53,7 +53,7 @@ export class SidekickApiService {
 
     generate = async (module: string, language: string, user_input: object = {}) => {
         if (!this.hasApiKey()) {
-            throw new AiAssistantError('This feature is not available in the free version.', '1688157373215')
+            throw new AiAssistantError('This feature needs a valid license key. Try NEOSidekick free for 14 days: https://neosidekick.com/en/pricing', '1688157373215')
         }
 
         // queue to not overload the server in seo-image-alt-text-generator

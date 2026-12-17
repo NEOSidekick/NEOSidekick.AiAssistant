@@ -31,8 +31,8 @@
                 <target xml:lang="fr">Ce module n'est pas configuré correctement. Consulte la documentation !</target>
             </trans-unit>
             <trans-unit id="error.noApiKey">
-                <source>This feature is not available in the free version of NEOSidekick. Sign up for a free trial at: https://neosidekick.com/en/pricing.</source>
-                <target xml:lang="fr" state="translated">Cette fonctionnalité n'est pas disponible dans la version gratuite de NEOSidekick. Inscris-toi pour un essai gratuit sur : https://neosidekick.com/en/pricing.</target>
+                <source>This feature needs a valid license key. Try NEOSidekick free for 14 days: https://neosidekick.com/en/pricing</source>
+                <target xml:lang="fr" state="translated">Il manque une clé de licence valide pour cette fonctionnalité. Teste NEOSidekick gratuitement pendant 14 jours : https://neosidekick.com/en/pricing</target>
             </trans-unit>
             <trans-unit id="saveAndNextPage" xml:space="preserve">
                 <source>Save all and get next page</source>

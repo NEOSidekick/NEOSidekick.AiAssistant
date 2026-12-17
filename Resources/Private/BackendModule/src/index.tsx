@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async() => {
 
     if (!frontendConfiguration.apiKey) {
         root.render(
-            <Alert message={translationService.translate('NEOSidekick.AiAssistant:Module:error.noApiKey', 'This feature is not available in the free version!')} />
+            <Alert message={translationService.translate('NEOSidekick.AiAssistant:Module:error.noApiKey', 'This feature needs a valid license key. Try NEOSidekick free for 14 days: https://neosidekick.com/en/pricing')} />
         )
         return
     }

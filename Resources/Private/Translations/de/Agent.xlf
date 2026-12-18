@@ -66,7 +66,7 @@
                 <source>Nicht jetzt</source>
             </trans-unit>
             <trans-unit id="chatFootnote" xml:space="preserve">
-                <source>Mit dem Abmelden aus Neos endet der Zugriff.</source>
+                <source>Mit dem Abmelden aus Neos endet der Zugriff des Chats sofort, auf allen deinen Geräten.</source>
             </trans-unit>
             <trans-unit id="continueAuthorizationPageTitle" xml:space="preserve">
                 <source>Noch ein Klick zur Freigabe</source>
@@ -138,7 +138,7 @@
                 <source>Abbrechen</source>
             </trans-unit>
             <trans-unit id="externalFootnote" xml:space="preserve">
-                <source>Du kannst die Verbindung jederzeit im Neos-Backend unter NEOSidekick trennen.</source>
+                <source>Du kannst die Verbindung jederzeit in Neos unter NEOSidekick AI-Assistent → Konfiguration → Verbundene Apps trennen.</source>
             </trans-unit>
             <trans-unit id="completePageTitle" xml:space="preserve">
                 <source>Chat freigeschaltet</source>

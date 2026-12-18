@@ -222,6 +222,14 @@
                 <source>Start the authorization again.</source>
                 <target xml:lang="fr" state="translated">Relance l'autorisation.</target>
             </trans-unit>
+            <trans-unit id="failedUnconfirmedMessage" xml:space="preserve">
+                <source>Neos got no reply from NEOSidekick, so it can't tell whether the authorization went through.</source>
+                <target xml:lang="fr" state="translated">Neos n'a reçu aucune réponse de NEOSidekick et ne sait donc pas si l'autorisation a abouti.</target>
+            </trans-unit>
+            <trans-unit id="failedStepRetryUnconfirmed" xml:space="preserve">
+                <source>If the access still does not work, start the authorization again.</source>
+                <target xml:lang="fr" state="translated">Si l'accès ne fonctionne toujours pas, relance l'autorisation.</target>
+            </trans-unit>
             <trans-unit id="supportReference" xml:space="preserve">
                 <source>Support reference:</source>
                 <target xml:lang="fr" state="translated">Référence pour le support :</target>

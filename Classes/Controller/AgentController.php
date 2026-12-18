@@ -687,6 +687,9 @@ class AgentController extends ActionController
     /**
      * The popup's answer when the callback did not go through. A reference when Neos logged the
      * failure, the upstream body when Laravel answered with one - never both, never neither.
+     *
+     * Without an answer Neos cannot know whether Laravel stored the grant before the connection
+     * broke, so that page says the outcome is unknown instead of "nothing was authorized".
      */
     protected function buildAuthorizationFailedResponse(?string $reference, ?string $details): string
     {
@@ -696,7 +699,9 @@ class AgentController extends ActionController
             $escapedReference = $this->escape($reference);
             $referenceBlock = '<div class="ref"><span>' . $this->translate('supportReference') . ' <code>' . $escapedReference . '</code></span>'
                 . '<button type="button" data-copy="' . $escapedReference . '" data-done="' . $this->translate('copiedButton') . '">' . $this->translate('copyButton') . '</button></div>';
-            $script = 'document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard&&navigator.clipboard.writeText(b.getAttribute("data-copy"));var t=b.textContent;b.textContent=b.getAttribute("data-done");setTimeout(function(){b.textContent=t},1600)})})';
+            // "Copied" only once the write resolved; without a clipboard, or when it refuses, the
+            // button goes and the reference stays selectable.
+            $script = 'document.querySelectorAll("[data-copy]").forEach(function(b){if(!(navigator.clipboard&&navigator.clipboard.writeText)){b.remove();return}b.addEventListener("click",function(){navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function(){var t=b.textContent;b.textContent=b.getAttribute("data-done");setTimeout(function(){b.textContent=t},1600)},function(){b.remove()})})})';
         }
         $detailsBlock = $details !== null
             ? '<details><summary>' . $this->translate('technicalDetails') . '</summary><pre>' . $this->escape($details) . '</pre></details>'
@@ -706,8 +711,8 @@ class AgentController extends ActionController
             'failedPageTitle',
             '<div class="status bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg></div>'
             . '<h1>' . $this->translate('failedTitle') . '</h1>'
-            . '<p class="lead">' . $this->translate('failedMessage') . '</p>'
-            . '<ol class="steps"><li><span>' . $this->translate('failedStepClose') . '</span></li><li><span>' . $this->translate('failedStepRetry') . '</span></li></ol>'
+            . '<p class="lead">' . $this->translate($reference !== null ? 'failedUnconfirmedMessage' : 'failedMessage') . '</p>'
+            . '<ol class="steps"><li><span>' . $this->translate('failedStepClose') . '</span></li><li><span>' . $this->translate($reference !== null ? 'failedStepRetryUnconfirmed' : 'failedStepRetry') . '</span></li></ol>'
             . $referenceBlock
             . $detailsBlock
             . '<div class="actions"><button type="button" class="btn btn-secondary" onclick="window.close()">' . $this->translate('closeWindowButton') . '</button></div>',

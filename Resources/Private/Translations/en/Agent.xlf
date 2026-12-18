@@ -167,6 +167,12 @@
             <trans-unit id="failedStepRetry" xml:space="preserve">
                 <source>Start the authorization again.</source>
             </trans-unit>
+            <trans-unit id="failedUnconfirmedMessage" xml:space="preserve">
+                <source>Neos got no reply from NEOSidekick, so it can't tell whether the authorization went through.</source>
+            </trans-unit>
+            <trans-unit id="failedStepRetryUnconfirmed" xml:space="preserve">
+                <source>If the access still does not work, start the authorization again.</source>
+            </trans-unit>
             <trans-unit id="supportReference" xml:space="preserve">
                 <source>Support reference:</source>
             </trans-unit>

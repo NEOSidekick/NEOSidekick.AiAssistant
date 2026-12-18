@@ -201,10 +201,10 @@ class AgentControllerTest extends FunctionalTestCase
     {
         $body = $this->renderConsentPageInInterfaceLanguage('fr', ['state' => 'laravel-state']);
 
-        self::assertStringContainsString('Autorise NEOSidekick à travailler avec toi', $body);
-        self::assertStringContainsString('Autorisation de l\'agent NEOSidekick', $body);
-        self::assertStringContainsString('Autoriser', $body);
-        self::assertStringNotContainsString('Allow NEOSidekick to work together with you', $body);
+        self::assertStringContainsString('Activer le chat une fois', $body);
+        self::assertStringContainsString('<title>Activer le chat NEOSidekick</title>', $body);
+        self::assertStringContainsString('Publier en ligne', $body);
+        self::assertStringNotContainsString('Enable the chat once', $body);
     }
 
     /**
@@ -221,13 +221,12 @@ class AgentControllerTest extends FunctionalTestCase
             'redirect_host' => 'claude.ai',
         ]);
 
-        self::assertStringContainsString('Connecter une application externe', $body);
-        self::assertStringContainsString('« Claude Code »', $body);
-        self::assertStringContainsString('en tant que Consent Tester', $body);
-        self::assertStringContainsString('vers claude.ai', $body);
-        self::assertStringContainsString('Autoriser l\'accès', $body);
-        self::assertStringContainsString('Annuler et refuser l\'accès', $body);
-        self::assertStringNotContainsString('Connect an external application', $body);
+        self::assertStringContainsString('« Claude Code » souhaite accéder à ton site Neos', $body);
+        self::assertStringContainsString('Consent Tester', $body);
+        self::assertStringContainsString('vers <span class="mono">claude.ai</span>', $body);
+        self::assertStringContainsString('Autoriser quand même', $body);
+        self::assertStringContainsString('Annuler', $body);
+        self::assertStringNotContainsString('wants to access your Neos website', $body);
     }
 
     /**
@@ -239,8 +238,79 @@ class AgentControllerTest extends FunctionalTestCase
     {
         $body = $this->renderConsentPageInInterfaceLanguage('de', ['state' => 'laravel-state']);
 
-        self::assertStringContainsString('Erlaube NEOSidekick, mit dir zusammenzuarbeiten', $body);
-        self::assertStringNotContainsString('Allow NEOSidekick to work together with you', $body);
+        self::assertStringContainsString('Chat einmalig freischalten', $body);
+        self::assertStringContainsString('Interne Agenten-Notizen speichern', $body);
+        self::assertStringNotContainsString('Enable the chat once', $body);
+    }
+
+    /**
+     * Only a known name together with one of that application's addresses earns its icon; the
+     * name alone is self-declared at client registration.
+     */
+    #[Test]
+    public function theExternalConsentPageShowsTheIconOfARecognizedApplication(): void
+    {
+        $body = $this->renderConsentPageInInterfaceLanguage('en', [
+            'state' => 'laravel-state',
+            'consumer' => self::CONSUMER,
+            'client_name' => 'Claude',
+            'redirect_host' => 'claude.ai',
+        ]);
+
+        self::assertStringContainsString('Images/Agent/claude.svg', $body);
+        self::assertStringContainsString('note trust-verified', $body);
+        self::assertStringContainsString('<h1>Claude wants to access your Neos website</h1>', $body);
+    }
+
+    #[Test]
+    public function theExternalConsentPageMarksADesktopApplicationAsLocal(): void
+    {
+        $body = $this->renderConsentPageInInterfaceLanguage('en', [
+            'state' => 'laravel-state',
+            'consumer' => self::CONSUMER,
+            'client_name' => 'Claude Code',
+            'redirect_host' => 'localhost:54212',
+        ]);
+
+        self::assertStringContainsString('Images/Agent/claude-code.svg', $body);
+        self::assertStringContainsString('note trust-local', $body);
+    }
+
+    /**
+     * A known name that sends the browser somewhere else is the shape of an impersonation: no brand
+     * icon, and cancelling becomes the primary action.
+     */
+    #[Test]
+    public function theExternalConsentPageWarnsWhenAKnownNameRedirectsElsewhere(): void
+    {
+        $body = $this->renderConsentPageInInterfaceLanguage('en', [
+            'state' => 'laravel-state',
+            'consumer' => self::CONSUMER,
+            'client_name' => 'ChatGPT',
+            'redirect_host' => 'chatgpt-login.net',
+        ]);
+
+        self::assertStringNotContainsString('Images/Agent/chatgpt.svg', $body);
+        self::assertStringContainsString('note trust-mismatch', $body);
+        self::assertSame(1, preg_match('#<a href="[^"]*oauth/authorized[^"]*" class="btn btn-primary">#', $body));
+        self::assertStringContainsString('Allow anyway', $body);
+    }
+
+    #[Test]
+    public function theExternalConsentPageShowsAnUnknownApplicationWithALetterAndAWarning(): void
+    {
+        $body = $this->renderConsentPageInInterfaceLanguage('en', [
+            'state' => 'laravel-state',
+            'consumer' => self::CONSUMER,
+            'client_name' => 'Content Helper Pro',
+            'redirect_host' => 'app.contenthelper.io',
+        ]);
+
+        self::assertStringContainsString('<span class="letter">C</span>', $body);
+        self::assertStringContainsString('note trust-unknown', $body);
+        self::assertStringContainsString('“Content Helper Pro” wants to access your Neos website', $body);
+        self::assertStringContainsString('The app cannot', $body);
+        self::assertStringNotContainsString('Save internal agent notes', $body, 'external applications have no notes tool');
     }
 
     /**

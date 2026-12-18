@@ -4,8 +4,10 @@ namespace NEOSidekick\AiAssistant\Tests\Unit\Controller;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\Response;
+use Neos\Flow\I18n\Translator;
 use Neos\Flow\Mvc\ActionRequest;
 use Neos\Flow\Mvc\ActionResponse;
+use Neos\Flow\ResourceManagement\ResourceManager;
 use NEOSidekick\AiAssistant\Controller\AgentController;
 use NEOSidekick\AiAssistant\Domain\Model\AgentRefreshTokenRecord;
 use NEOSidekick\AiAssistant\Service\AgentRefreshTokenService;
@@ -178,7 +180,7 @@ class AgentControllerExternalConsentTest extends TestCase
 
         self::assertSame(422, $response->getStatusCode());
         self::assertNull($response->getRedirectUri());
-        self::assertStringContainsString('Authorization failed', $body);
+        self::assertStringContainsString('<h1>failedTitle</h1>', $body);
     }
 
     /**
@@ -255,6 +257,8 @@ class AgentControllerExternalConsentTest extends TestCase
         $this->setProperty($controller, 'externalApiDomain', self::CALLBACK_DOMAIN);
         $this->setProperty($controller, 'apiDomain', self::API_DOMAIN);
         $this->setProperty($controller, 'apiKey', 'the-api-key');
+        $this->setProperty($controller, 'translator', $this->createIdEchoingTranslator());
+        $this->setProperty($controller, 'resourceManager', $this->createResourceManagerMock());
 
         return $controller;
     }
@@ -342,5 +346,25 @@ class AgentControllerExternalConsentTest extends TestCase
         $property = (new ReflectionClass(AgentController::class))->getProperty($propertyName);
         $property->setAccessible(true);
         $property->setValue($controller, $value);
+    }
+
+    /**
+     * The status pages render through the catalogue; echoing the id keeps these tests independent
+     * of its wording.
+     */
+    private function createIdEchoingTranslator(): Translator
+    {
+        $translator = $this->createMock(Translator::class);
+        $translator->method('translateById')->willReturnArgument(0);
+
+        return $translator;
+    }
+
+    private function createResourceManagerMock(): ResourceManager
+    {
+        $resourceManager = $this->createMock(ResourceManager::class);
+        $resourceManager->method('getPublicPackageResourceUriByPath')->willReturn('/_Resources/Static/Packages/NEOSidekick.AiAssistant/Agent.css');
+
+        return $resourceManager;
     }
 }

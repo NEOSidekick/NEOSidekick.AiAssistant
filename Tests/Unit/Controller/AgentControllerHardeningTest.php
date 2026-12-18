@@ -6,8 +6,10 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Neos\Flow\I18n\Translator;
 use Neos\Flow\Mvc\ActionRequest;
 use Neos\Flow\Mvc\ActionResponse;
+use Neos\Flow\ResourceManagement\ResourceManager;
 use NEOSidekick\AiAssistant\Controller\AgentController;
 use NEOSidekick\AiAssistant\Service\AgentRefreshTokenService;
 use NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService;
@@ -273,7 +275,7 @@ class AgentControllerHardeningTest extends TestCase
 
         $body = $controller->authorizeAction('laravel-state');
 
-        self::assertStringContainsString('Authorization failed', $body);
+        self::assertStringContainsString('<h1>failedTitle</h1>', $body);
         self::assertStringNotContainsString(self::JWT, $body);
         self::assertStringContainsString('[REDACTED_JWT]', $body);
     }
@@ -365,7 +367,7 @@ class AgentControllerHardeningTest extends TestCase
         $body = $controller->authorizeAction('laravel-state');
 
         self::assertSame(502, $response->getStatusCode());
-        self::assertStringContainsString('Authorization failed', $body);
+        self::assertStringContainsString('<h1>failedTitle</h1>', $body);
         self::assertStringContainsString('Laravel callback returned 401', $body);
     }
 
@@ -938,6 +940,8 @@ class AgentControllerHardeningTest extends TestCase
         $this->setProperty($controller, 'externalApiDomain', 'https://api.example.test');
         $this->setProperty($controller, 'apiDomain', 'https://app.example.test');
         $this->setProperty($controller, 'apiKey', 'the-api-key');
+        $this->setProperty($controller, 'translator', $this->createIdEchoingTranslator());
+        $this->setProperty($controller, 'resourceManager', $this->createResourceManagerMock());
 
         return $controller;
     }
@@ -984,5 +988,25 @@ class AgentControllerHardeningTest extends TestCase
         $method->setAccessible(true);
 
         return $method->invokeArgs($controller, $arguments);
+    }
+
+    /**
+     * The status pages render through the catalogue; echoing the id keeps these tests independent
+     * of its wording.
+     */
+    private function createIdEchoingTranslator(): Translator
+    {
+        $translator = $this->createMock(Translator::class);
+        $translator->method('translateById')->willReturnArgument(0);
+
+        return $translator;
+    }
+
+    private function createResourceManagerMock(): ResourceManager
+    {
+        $resourceManager = $this->createMock(ResourceManager::class);
+        $resourceManager->method('getPublicPackageResourceUriByPath')->willReturn('/_Resources/Static/Packages/NEOSidekick.AiAssistant/Agent.css');
+
+        return $resourceManager;
     }
 }

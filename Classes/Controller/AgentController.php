@@ -9,9 +9,11 @@ use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Psr7\Uri;
 use JsonException;
 use Neos\Flow\Annotations as Flow;
+use Neos\Flow\I18n\Translator;
 use Neos\Flow\Log\Utility\LogEnvironment;
 use Neos\Flow\Mvc\Controller\ActionController;
 use Neos\Flow\Mvc\View\ViewInterface;
+use Neos\Flow\ResourceManagement\ResourceManager;
 use Neos\Flow\Security\Context;
 use Neos\Fusion\View\FusionView;
 use Neos\Neos\Controller\BackendUserTranslationTrait;
@@ -20,6 +22,7 @@ use NEOSidekick\AiAssistant\Exception\AgentTokenException;
 use NEOSidekick\AiAssistant\Service\AgentRefreshTokenService;
 use NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService;
 use NEOSidekick\AiAssistant\Service\AgentTokenService;
+use NEOSidekick\AiAssistant\Service\ExternalClientRecognizer;
 use Neos\Neos\Service\UserService;
 use Psr\Log\LoggerInterface;
 
@@ -111,6 +114,24 @@ class AgentController extends ActionController
     protected $logger;
 
     /**
+     * @Flow\Inject
+     * @var ExternalClientRecognizer
+     */
+    protected ExternalClientRecognizer $externalClientRecognizer;
+
+    /**
+     * @Flow\Inject
+     * @var Translator
+     */
+    protected Translator $translator;
+
+    /**
+     * @Flow\Inject
+     * @var ResourceManager
+     */
+    protected ResourceManager $resourceManager;
+
+    /**
      * @Flow\InjectConfiguration(path="apikey")
      * @var string
      */
@@ -154,20 +175,25 @@ class AgentController extends ActionController
         $consumerMarker = $this->resolveConsumerMarker();
         $isExternalConsent = $consumerMarker !== '';
 
-        $this->view->assign('userName', $user !== null ? $user->getLabel() : '');
+        $userName = $user !== null ? $user->getLabel() : '';
+        $account = $this->securityContext->getAccount();
+        $clientName = $this->sanitizeForDisplay($this->readConsentArgument('client_name', self::MAX_CONSENT_ARGUMENT_LENGTH));
+        $redirectHost = $this->sanitizeForDisplay($this->readConsentArgument('redirect_host', self::MAX_CONSENT_ARGUMENT_LENGTH));
+        $recognition = $this->externalClientRecognizer->recognize($clientName, $redirectHost);
+
+        $this->view->assign('userName', $userName);
+        $this->view->assign('userInitials', $this->buildInitials($userName));
+        $this->view->assign('accountIdentifier', $account !== null ? $account->getAccountIdentifier() : '');
+        $this->view->assign('siteHost', $this->request->getHttpRequest()->getUri()->getHost());
         $this->view->assign('csrfToken', $this->securityContext->getCsrfProtectionToken());
         $this->view->assign('state', $stateValue);
         $this->view->assign('authorizeActionUri', '/neosidekick/agent/do-authorize');
         $this->view->assign('isExternalConsent', $isExternalConsent);
         $this->view->assign('consumer', $consumerMarker);
-        $this->view->assign(
-            'clientName',
-            $this->sanitizeForDisplay($this->readConsentArgument('client_name', self::MAX_CONSENT_ARGUMENT_LENGTH))
-        );
-        $this->view->assign(
-            'redirectHost',
-            $this->sanitizeForDisplay($this->readConsentArgument('redirect_host', self::MAX_CONSENT_ARGUMENT_LENGTH))
-        );
+        $this->view->assign('clientName', $clientName);
+        $this->view->assign('redirectHost', $redirectHost);
+        $this->view->assign('clientTrust', $recognition['trust']);
+        $this->view->assign('clientIcon', $recognition['icon']);
         // A plain navigation, so declining mints nothing and needs no CSRF token.
         $this->view->assign('declineUri', $this->buildReturnLegUri(['state' => $stateValue, 'error' => 'access_denied']));
     }
@@ -294,7 +320,7 @@ class AgentController extends ActionController
                     // answer it was.
                     $details = $body !== '' ? $body : 'Laravel callback returned ' . $upstreamStatus;
 
-                    return '<!doctype html><html><head><meta charset="utf-8"><title>Authorization Failed</title></head><body><h1>Authorization failed</h1><p>' . htmlspecialchars($details, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p></body></html>';
+                    return $this->buildAuthorizationFailedResponse(null, $details);
                 }
 
                 if ($refreshToken !== null) {
@@ -395,7 +421,7 @@ class AgentController extends ActionController
             }
 
             $this->response->setContentType('text/html');
-            return '<!doctype html><html><head><meta charset="utf-8"><title>Authorization Failed</title></head><body><h1>Authorization failed</h1><p>' . htmlspecialchars($errorMessage, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</p></body></html>';
+            return $this->buildAuthorizationFailedResponse($reference, null);
         } catch (JsonException $e) {
             // The encoder detail says nothing to an editor but is the only clue for an operator.
             $reference = $this->mintFailureReference(
@@ -648,6 +674,93 @@ class AgentController extends ActionController
             $postCompletionMessage = 'if(window.opener){window.opener.postMessage({eventName:"neosidekick-agent-authorization-complete"},' . $encodedOrigin . ');}';
         }
 
-        return '<!doctype html><html><head><meta charset="utf-8"><title>Authorization Complete</title></head><body><script>(function(){' . $postCompletionMessage . 'window.close();})();</script><p>Authorization completed. You can close this window.</p></body></html>';
+        return $this->buildStatusPage(
+            'completePageTitle',
+            '<div class="status ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>'
+            . '<h1>' . $this->translate('completeTitle') . '</h1>'
+            . '<p class="lead">' . $this->translate('completeMessage') . '</p>'
+            . '<div class="actions"><button type="button" class="btn btn-secondary" onclick="window.close()">' . $this->translate('closeWindowButton') . '</button></div>',
+            '(function(){' . $postCompletionMessage . 'window.close();})();'
+        );
+    }
+
+    /**
+     * The popup's answer when the callback did not go through. A reference when Neos logged the
+     * failure, the upstream body when Laravel answered with one - never both, never neither.
+     */
+    protected function buildAuthorizationFailedResponse(?string $reference, ?string $details): string
+    {
+        $referenceBlock = '';
+        $script = '';
+        if ($reference !== null) {
+            $escapedReference = $this->escape($reference);
+            $referenceBlock = '<div class="ref"><span>' . $this->translate('supportReference') . ' <code>' . $escapedReference . '</code></span>'
+                . '<button type="button" data-copy="' . $escapedReference . '" data-done="' . $this->translate('copiedButton') . '">' . $this->translate('copyButton') . '</button></div>';
+            $script = 'document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",function(){navigator.clipboard&&navigator.clipboard.writeText(b.getAttribute("data-copy"));var t=b.textContent;b.textContent=b.getAttribute("data-done");setTimeout(function(){b.textContent=t},1600)})})';
+        }
+        $detailsBlock = $details !== null
+            ? '<details><summary>' . $this->translate('technicalDetails') . '</summary><pre>' . $this->escape($details) . '</pre></details>'
+            : '';
+
+        return $this->buildStatusPage(
+            'failedPageTitle',
+            '<div class="status bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.4v.1"/></svg></div>'
+            . '<h1>' . $this->translate('failedTitle') . '</h1>'
+            . '<p class="lead">' . $this->translate('failedMessage') . '</p>'
+            . '<ol class="steps"><li><span>' . $this->translate('failedStepClose') . '</span></li><li><span>' . $this->translate('failedStepRetry') . '</span></li></ol>'
+            . $referenceBlock
+            . $detailsBlock
+            . '<div class="actions"><button type="button" class="btn btn-secondary" onclick="window.close()">' . $this->translate('closeWindowButton') . '</button></div>',
+            $script
+        );
+    }
+
+    /**
+     * Built here rather than in Fusion: authorizeAction answers with a string, and these pages
+     * share the stylesheet and catalogue of the Fusion-rendered consent screen.
+     */
+    protected function buildStatusPage(string $titleId, string $content, string $script): string
+    {
+        $stylesheetUri = $this->resourceManager->getPublicPackageResourceUriByPath('resource://NEOSidekick.AiAssistant/Public/Agent.css');
+        $logoUri = $this->resourceManager->getPublicPackageResourceUriByPath('resource://NEOSidekick.AiAssistant/Public/Images/Agent/neosidekick-logo.svg');
+
+        return '<!doctype html><html lang="' . $this->translate('htmlLanguage') . '"><head><meta charset="utf-8">'
+            . '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">'
+            . '<title>' . $this->translate($titleId) . '</title>'
+            . '<link rel="stylesheet" href="' . $this->escape($stylesheetUri) . '"></head><body><main class="card">'
+            . '<div class="brand"><img src="' . $this->escape($logoUri) . '" alt="NEOSidekick"></div>'
+            . $content
+            . '</main>'
+            . ($script !== '' ? '<script>' . $script . '</script>' : '')
+            . '</body></html>';
+    }
+
+    protected function translate(string $id): string
+    {
+        return $this->escape((string) $this->translator->translateById($id, [], null, null, 'Agent', 'NEOSidekick.AiAssistant'));
+    }
+
+    protected function escape(string $value): string
+    {
+        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    /**
+     * Up to two letters for the avatar on the consent screen, from the first and last word of the
+     * user's label.
+     */
+    protected function buildInitials(string $userName): string
+    {
+        $words = preg_split('/\s+/u', trim($userName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($words === []) {
+            return '';
+        }
+
+        $initials = mb_substr($words[0], 0, 1);
+        if (count($words) > 1) {
+            $initials .= mb_substr($words[count($words) - 1], 0, 1);
+        }
+
+        return mb_strtoupper($initials);
     }
 }

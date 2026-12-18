@@ -2,50 +2,182 @@
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
     <file original="" source-language="de" datatype="plaintext">
         <body>
+            <trans-unit id="htmlLanguage" xml:space="preserve">
+                <source>de</source>
+            </trans-unit>
             <trans-unit id="pageTitle" xml:space="preserve">
-                <source>NEOSidekick Agent Autorisierung</source>
+                <source>NEOSidekick-Chat freischalten</source>
+            </trans-unit>
+            <trans-unit id="chatPartyLabel" xml:space="preserve">
+                <source>NEOSidekick-Chat</source>
             </trans-unit>
             <trans-unit id="authorizationTitle" xml:space="preserve">
-                <source>Erlaube NEOSidekick, mit dir zusammenzuarbeiten</source>
+                <source>Chat einmalig freischalten</source>
             </trans-unit>
             <trans-unit id="authorizationMessage" xml:space="preserve">
-                <source>Erlaube NEOSidekick, auf deinen Arbeitsbereich zuzugreifen sowie Inhalte zu lesen und zu schreiben. Der Chat wird niemals Änderungen live veröffentlichen – du behältst stets die Kontrolle darüber, was veröffentlicht wird.</source>
+                <source>Damit der Chat mit dir an dieser Website arbeiten kann, braucht er deine Erlaubnis. Er handelt mit deinen Rechten, nie mit mehr.</source>
+            </trans-unit>
+            <trans-unit id="signedInAs" xml:space="preserve">
+                <source>Angemeldet in Neos als {0}</source>
+            </trans-unit>
+            <trans-unit id="permissionsDraftHeading" xml:space="preserve">
+                <source>In Neos, als Entwurf</source>
+            </trans-unit>
+            <trans-unit id="permissionReadContent" xml:space="preserve">
+                <source>Seiten und Inhalte lesen und durchsuchen</source>
+            </trans-unit>
+            <trans-unit id="permissionEditContent" xml:space="preserve">
+                <source>Seiten und Elemente anlegen, ändern, verschieben, ausblenden und löschen</source>
+            </trans-unit>
+            <trans-unit id="permissionCreateLanguageVersions" xml:space="preserve">
+                <source>Sprachversionen von Seiten anlegen</source>
+            </trans-unit>
+            <trans-unit id="permissionWriteSeoMetadata" xml:space="preserve">
+                <source>SEO-Titel und Meta-Beschreibungen schreiben</source>
+            </trans-unit>
+            <trans-unit id="permissionsImmediateHeading" xml:space="preserve">
+                <source>Wirkt sofort</source>
+            </trans-unit>
+            <trans-unit id="permissionUploadMedia" xml:space="preserve">
+                <source>Bilder und Dateien in die Medienverwaltung hochladen</source>
+            </trans-unit>
+            <trans-unit id="permissionSaveAgentNotes" xml:space="preserve">
+                <source>Interne Agenten-Notizen speichern</source>
+            </trans-unit>
+            <trans-unit id="chatCannotHeading" xml:space="preserve">
+                <source>Der Chat kann nicht</source>
+            </trans-unit>
+            <trans-unit id="externalCannotHeading" xml:space="preserve">
+                <source>{0} kann nicht</source>
+            </trans-unit>
+            <trans-unit id="unknownClientCannotHeading" xml:space="preserve">
+                <source>Die App kann nicht</source>
+            </trans-unit>
+            <trans-unit id="permissionNoPublishing" xml:space="preserve">
+                <source>Live veröffentlichen</source>
+            </trans-unit>
+            <trans-unit id="permissionNoMoreRights" xml:space="preserve">
+                <source>Mehr, als du selbst in Neos darfst</source>
             </trans-unit>
             <trans-unit id="authorizeButton" xml:space="preserve">
-                <source>Autorisieren</source>
+                <source>Chat freischalten</source>
+            </trans-unit>
+            <trans-unit id="notNowButton" xml:space="preserve">
+                <source>Nicht jetzt</source>
+            </trans-unit>
+            <trans-unit id="chatFootnote" xml:space="preserve">
+                <source>Mit dem Abmelden aus Neos endet der Zugriff.</source>
             </trans-unit>
             <trans-unit id="continueAuthorizationPageTitle" xml:space="preserve">
-                <source>Autorisierung fortsetzen</source>
+                <source>Noch ein Klick zur Freigabe</source>
             </trans-unit>
             <trans-unit id="continueAuthorizationTitle" xml:space="preserve">
-                <source>Autorisierung fortsetzen</source>
+                <source>Noch ein Klick zur Freigabe</source>
             </trans-unit>
             <trans-unit id="continueAuthorizationMessage" xml:space="preserve">
-                <source>Dein Neos CMS verwendet strenge Sicherheit mit SameSite-Session-Cookies. Aus dem Grund brauchen wir einen Extra-Klick.</source>
+                <source>Deine Neos-Installation schützt die Anmeldung besonders streng. Bestätige deshalb einmal, dass du selbst weitermachen möchtest.</source>
             </trans-unit>
             <trans-unit id="continueAuthorizationButton" xml:space="preserve">
-                <source>Autorisierung fortsetzen</source>
+                <source>Weiter zur Freigabe</source>
+            </trans-unit>
+            <trans-unit id="continueAuthorizationWhy" xml:space="preserve">
+                <source>Warum ist dieser Schritt nötig?</source>
+            </trans-unit>
+            <trans-unit id="continueAuthorizationWhyAnswer" xml:space="preserve">
+                <source>Neos sendet sein Anmelde-Cookie nur bei Klicks innerhalb derselben Website (SameSite). Der Klick auf diesen Button ist so ein Klick – dadurch erkennt Neos dich wieder.</source>
+            </trans-unit>
+            <trans-unit id="externalPageTitle" xml:space="preserve">
+                <source>{0} mit {1} verbinden</source>
             </trans-unit>
             <trans-unit id="externalAuthorizationTitle" xml:space="preserve">
-                <source>Externe Anwendung verbinden</source>
+                <source>{0} möchte auf deine Neos-Website zugreifen</source>
+            </trans-unit>
+            <trans-unit id="externalAuthorizationMessage" xml:space="preserve">
+                <source>Die App arbeitet dann mit deinen eigenen Redaktionsrechten an {0}.</source>
             </trans-unit>
             <trans-unit id="externalClientUnnamed" xml:space="preserve">
-                <source>Unbenannte Anwendung</source>
+                <source>Unbenannte App</source>
             </trans-unit>
-            <trans-unit id="externalClientMessage" xml:space="preserve">
-                <source>Eine Anwendung, die sich "{0}" nennt (nicht von NEOSidekick überprüft), fordert Zugriff auf diese Neos-Installation an.</source>
+            <trans-unit id="quotedClientName" xml:space="preserve">
+                <source>„{0}“</source>
             </trans-unit>
-            <trans-unit id="externalIdentityMessage" xml:space="preserve">
-                <source>Wenn du zustimmst, kann die Anwendung Inhalte mit deinen eigenen Redaktionsrechten lesen und schreiben, als {0}. Sie wird niemals etwas live veröffentlichen.</source>
+            <trans-unit id="redirectHostUnknown" xml:space="preserve">
+                <source>eine unbekannte Adresse</source>
             </trans-unit>
-            <trans-unit id="externalRedirectMessage" xml:space="preserve">
-                <source>Die Anwendung gibt an, dich anschließend zu {0} zurückzuleiten.</source>
+            <trans-unit id="trustTitle.verified" xml:space="preserve">
+                <source>Bekannte App.</source>
+            </trans-unit>
+            <trans-unit id="trustMessage.verified" xml:space="preserve">
+                <source>Nach der Freigabe geht es zurück zu {0}, der Adresse von {1}.</source>
+            </trans-unit>
+            <trans-unit id="trustTitle.local" xml:space="preserve">
+                <source>App auf deinem Computer.</source>
+            </trans-unit>
+            <trans-unit id="trustMessage.local" xml:space="preserve">
+                <source>Die Freigabe geht direkt an {0} auf diesem Gerät. Erlaube sie nur, wenn du {1} gerade selbst gestartet hast.</source>
+            </trans-unit>
+            <trans-unit id="trustTitle.unknown" xml:space="preserve">
+                <source>NEOSidekick kennt diese App nicht.</source>
+            </trans-unit>
+            <trans-unit id="trustMessage.unknown" xml:space="preserve">
+                <source>Sie leitet zu {0} weiter. Erlaube den Zugriff nur, wenn du die Verbindung gerade selbst gestartet hast und der Anbieter dir vertraut ist.</source>
+            </trans-unit>
+            <trans-unit id="trustTitle.mismatch" xml:space="preserve">
+                <source>Vorsicht, das passt nicht zusammen.</source>
+            </trans-unit>
+            <trans-unit id="trustMessage.mismatch" xml:space="preserve">
+                <source>Diese App nennt sich „{1}“, leitet aber zu {0} weiter statt zur bekannten Adresse. So sehen Phishing-Versuche aus.</source>
             </trans-unit>
             <trans-unit id="externalAuthorizeButton" xml:space="preserve">
                 <source>Zugriff erlauben</source>
             </trans-unit>
+            <trans-unit id="externalAuthorizeAnywayButton" xml:space="preserve">
+                <source>Trotzdem erlauben</source>
+            </trans-unit>
             <trans-unit id="externalDeclineLink" xml:space="preserve">
-                <source>Abbrechen und Zugriff verweigern</source>
+                <source>Abbrechen</source>
+            </trans-unit>
+            <trans-unit id="externalFootnote" xml:space="preserve">
+                <source>Du kannst die Verbindung jederzeit im Neos-Backend unter NEOSidekick trennen.</source>
+            </trans-unit>
+            <trans-unit id="completePageTitle" xml:space="preserve">
+                <source>Chat freigeschaltet</source>
+            </trans-unit>
+            <trans-unit id="completeTitle" xml:space="preserve">
+                <source>Fertig – der Chat ist freigeschaltet</source>
+            </trans-unit>
+            <trans-unit id="completeMessage" xml:space="preserve">
+                <source>Du kannst zurück zu Neos. Dieses Fenster schließt sich gleich von selbst.</source>
+            </trans-unit>
+            <trans-unit id="closeWindowButton" xml:space="preserve">
+                <source>Fenster schließen</source>
+            </trans-unit>
+            <trans-unit id="failedPageTitle" xml:space="preserve">
+                <source>Freigabe nicht abgeschlossen</source>
+            </trans-unit>
+            <trans-unit id="failedTitle" xml:space="preserve">
+                <source>Die Freigabe hat nicht geklappt</source>
+            </trans-unit>
+            <trans-unit id="failedMessage" xml:space="preserve">
+                <source>Neos konnte die Freigabe bei NEOSidekick nicht abschließen. Es wurde nichts freigegeben.</source>
+            </trans-unit>
+            <trans-unit id="failedStepClose" xml:space="preserve">
+                <source>Schließe dieses Fenster.</source>
+            </trans-unit>
+            <trans-unit id="failedStepRetry" xml:space="preserve">
+                <source>Starte die Freigabe noch einmal.</source>
+            </trans-unit>
+            <trans-unit id="supportReference" xml:space="preserve">
+                <source>Referenz für den Support:</source>
+            </trans-unit>
+            <trans-unit id="copyButton" xml:space="preserve">
+                <source>Kopieren</source>
+            </trans-unit>
+            <trans-unit id="copiedButton" xml:space="preserve">
+                <source>Kopiert</source>
+            </trans-unit>
+            <trans-unit id="technicalDetails" xml:space="preserve">
+                <source>Technische Details</source>
             </trans-unit>
         </body>
     </file>

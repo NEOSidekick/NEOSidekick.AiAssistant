@@ -176,11 +176,32 @@
             <trans-unit id="supportReference" xml:space="preserve">
                 <source>Support reference:</source>
             </trans-unit>
-            <trans-unit id="copyButton" xml:space="preserve">
-                <source>Copy</source>
+            <trans-unit id="supportButton" xml:space="preserve">
+                <source>Write to support</source>
             </trans-unit>
-            <trans-unit id="copiedButton" xml:space="preserve">
-                <source>Copied</source>
+            <trans-unit id="supportMailSubject" xml:space="preserve">
+                <source>Authorization in Neos failed</source>
+            </trans-unit>
+            <trans-unit id="supportMailGreeting" xml:space="preserve">
+                <source>Hello NEOSidekick team,</source>
+            </trans-unit>
+            <trans-unit id="supportMailIntro" xml:space="preserve">
+                <source>the authorization in Neos didn't work.</source>
+            </trans-unit>
+            <trans-unit id="supportMailWhatIDid" xml:space="preserve">
+                <source>What I did:</source>
+            </trans-unit>
+            <trans-unit id="supportMailError" xml:space="preserve">
+                <source>Error</source>
+            </trans-unit>
+            <trans-unit id="supportMailWebsite" xml:space="preserve">
+                <source>Website</source>
+            </trans-unit>
+            <trans-unit id="supportMailTime" xml:space="preserve">
+                <source>Time (UTC)</source>
+            </trans-unit>
+            <trans-unit id="supportMailBrowser" xml:space="preserve">
+                <source>Browser</source>
             </trans-unit>
             <trans-unit id="technicalDetails" xml:space="preserve">
                 <source>Technical details</source>

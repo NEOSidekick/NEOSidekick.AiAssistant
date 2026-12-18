@@ -176,11 +176,32 @@
             <trans-unit id="supportReference" xml:space="preserve">
                 <source>Referenz für den Support:</source>
             </trans-unit>
-            <trans-unit id="copyButton" xml:space="preserve">
-                <source>Kopieren</source>
+            <trans-unit id="supportButton" xml:space="preserve">
+                <source>Support schreiben</source>
             </trans-unit>
-            <trans-unit id="copiedButton" xml:space="preserve">
-                <source>Kopiert</source>
+            <trans-unit id="supportMailSubject" xml:space="preserve">
+                <source>Freigabe in Neos fehlgeschlagen</source>
+            </trans-unit>
+            <trans-unit id="supportMailGreeting" xml:space="preserve">
+                <source>Hallo NEOSidekick-Team,</source>
+            </trans-unit>
+            <trans-unit id="supportMailIntro" xml:space="preserve">
+                <source>die Freigabe in Neos hat nicht geklappt.</source>
+            </trans-unit>
+            <trans-unit id="supportMailWhatIDid" xml:space="preserve">
+                <source>Was ich gemacht habe:</source>
+            </trans-unit>
+            <trans-unit id="supportMailError" xml:space="preserve">
+                <source>Fehler</source>
+            </trans-unit>
+            <trans-unit id="supportMailWebsite" xml:space="preserve">
+                <source>Website</source>
+            </trans-unit>
+            <trans-unit id="supportMailTime" xml:space="preserve">
+                <source>Zeitpunkt (UTC)</source>
+            </trans-unit>
+            <trans-unit id="supportMailBrowser" xml:space="preserve">
+                <source>Browser</source>
             </trans-unit>
             <trans-unit id="technicalDetails" xml:space="preserve">
                 <source>Technische Details</source>

@@ -234,13 +234,41 @@
                 <source>Support reference:</source>
                 <target xml:lang="fr" state="translated">Référence pour le support :</target>
             </trans-unit>
-            <trans-unit id="copyButton" xml:space="preserve">
-                <source>Copy</source>
-                <target xml:lang="fr" state="translated">Copier</target>
+            <trans-unit id="supportButton" xml:space="preserve">
+                <source>Write to support</source>
+                <target xml:lang="fr" state="translated">Écrire au support</target>
             </trans-unit>
-            <trans-unit id="copiedButton" xml:space="preserve">
-                <source>Copied</source>
-                <target xml:lang="fr" state="translated">Copié</target>
+            <trans-unit id="supportMailSubject" xml:space="preserve">
+                <source>Authorization in Neos failed</source>
+                <target xml:lang="fr" state="translated">L'autorisation dans Neos a échoué</target>
+            </trans-unit>
+            <trans-unit id="supportMailGreeting" xml:space="preserve">
+                <source>Hello NEOSidekick team,</source>
+                <target xml:lang="fr" state="translated">Bonjour l'équipe NEOSidekick,</target>
+            </trans-unit>
+            <trans-unit id="supportMailIntro" xml:space="preserve">
+                <source>the authorization in Neos didn't work.</source>
+                <target xml:lang="fr" state="translated">l'autorisation dans Neos n'a pas fonctionné.</target>
+            </trans-unit>
+            <trans-unit id="supportMailWhatIDid" xml:space="preserve">
+                <source>What I did:</source>
+                <target xml:lang="fr" state="translated">Ce que j'ai fait :</target>
+            </trans-unit>
+            <trans-unit id="supportMailError" xml:space="preserve">
+                <source>Error</source>
+                <target xml:lang="fr" state="translated">Erreur</target>
+            </trans-unit>
+            <trans-unit id="supportMailWebsite" xml:space="preserve">
+                <source>Website</source>
+                <target xml:lang="fr" state="translated">Site web</target>
+            </trans-unit>
+            <trans-unit id="supportMailTime" xml:space="preserve">
+                <source>Time (UTC)</source>
+                <target xml:lang="fr" state="translated">Heure (UTC)</target>
+            </trans-unit>
+            <trans-unit id="supportMailBrowser" xml:space="preserve">
+                <source>Browser</source>
+                <target xml:lang="fr" state="translated">Navigateur</target>
             </trans-unit>
             <trans-unit id="technicalDetails" xml:space="preserve">
                 <source>Technical details</source>

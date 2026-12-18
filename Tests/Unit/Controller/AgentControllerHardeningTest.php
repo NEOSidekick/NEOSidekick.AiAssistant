@@ -595,6 +595,9 @@ class AgentControllerHardeningTest extends TestCase
         self::assertStringContainsString('failedUnconfirmedMessage', $body);
         self::assertStringContainsString('failedStepRetryUnconfirmed', $body);
         self::assertStringNotContainsString('>failedMessage<', $body);
+        // The support email carries the logged reference, so support finds the log line.
+        self::assertMatchesRegularExpression('/href="mailto:support@neosidekick\.com\?subject=supportMailSubject&amp;body=[^"]*supportReference%3A%20[0-9a-f]+/', $body);
+        self::assertStringContainsString('>supportButton</a>', $body);
     }
 
     /**
@@ -616,6 +619,7 @@ class AgentControllerHardeningTest extends TestCase
 
         self::assertStringContainsString('>failedMessage<', $body);
         self::assertStringNotContainsString('failedUnconfirmedMessage', $body);
+        self::assertStringContainsString('supportMailError%3A%20Laravel%20callback%20returned%20422', $body);
     }
 
     /**

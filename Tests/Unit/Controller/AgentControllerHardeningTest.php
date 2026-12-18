@@ -6,8 +6,10 @@ use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use Neos\Flow\I18n\Translator;
 use Neos\Flow\Mvc\ActionRequest;
 use Neos\Flow\Mvc\ActionResponse;
+use Neos\Flow\ResourceManagement\ResourceManager;
 use NEOSidekick\AiAssistant\Controller\AgentController;
 use NEOSidekick\AiAssistant\Service\AgentRefreshTokenService;
 use NEOSidekick\AiAssistant\Service\AgentSigningKeyPushService;
@@ -259,7 +261,7 @@ class AgentControllerHardeningTest extends TestCase
 
         $body = $controller->authorizeAction('laravel-state');
 
-        self::assertStringContainsString('Authorization failed', $body);
+        self::assertStringContainsString('<h1>failedTitle</h1>', $body);
         self::assertStringNotContainsString(self::JWT, $body);
         self::assertStringContainsString('[REDACTED_JWT]', $body);
     }
@@ -348,7 +350,7 @@ class AgentControllerHardeningTest extends TestCase
         $body = $controller->authorizeAction('laravel-state');
 
         self::assertSame(502, $response->getStatusCode());
-        self::assertStringContainsString('Authorization failed', $body);
+        self::assertStringContainsString('<h1>failedTitle</h1>', $body);
         self::assertStringContainsString('Laravel callback returned 401', $body);
     }
 
@@ -544,6 +546,54 @@ class AgentControllerHardeningTest extends TestCase
         $controller->authorizeAction('laravel-state');
 
         self::assertSame(502, $response->getStatusCode());
+    }
+
+    /**
+     * Without an answer Laravel may still have stored the grant, so the page must not claim
+     * that nothing was authorized.
+     */
+    #[Test]
+    public function anUnreachableCallbackCallsTheOutcomeUnknownOnTheHtmlPage(): void
+    {
+        $client = $this->getMockBuilder(Client::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['post'])
+            ->getMock();
+        $client->method('post')->willThrowException(
+            new ConnectException('cURL error 28: timeout', new Request('POST', 'https://api.example.test'))
+        );
+
+        $controller = $this->createAuthorizeController($client, $this->createMock(LoggerInterface::class), new ActionResponse(), 'html');
+
+        $body = $controller->authorizeAction('laravel-state');
+
+        self::assertStringContainsString('failedUnconfirmedMessage', $body);
+        self::assertStringContainsString('failedStepRetryUnconfirmed', $body);
+        self::assertStringNotContainsString('>failedMessage<', $body);
+        // The support email carries the logged reference, so support finds the log line.
+        self::assertMatchesRegularExpression('/href="mailto:support@neosidekick\.com\?subject=supportMailSubject&amp;body=[^"]*supportReference%3A%20[0-9a-f]+/', $body);
+        self::assertStringContainsString('>supportButton</a>', $body);
+    }
+
+    /**
+     * An upstream refusal is an answer: there the page may say that nothing was authorized.
+     */
+    #[Test]
+    public function anUpstreamRefusalSaysNothingWasAuthorizedOnTheHtmlPage(): void
+    {
+        $client = $this->getMockBuilder(Client::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['post'])
+            ->getMock();
+        $client->method('post')->willReturn(new Response(422, [], ''));
+
+        $controller = $this->createAuthorizeController($client, $this->createMock(LoggerInterface::class), new ActionResponse(), 'html');
+
+        $body = $controller->authorizeAction('laravel-state');
+
+        self::assertStringContainsString('>failedMessage<', $body);
+        self::assertStringNotContainsString('failedUnconfirmedMessage', $body);
+        self::assertStringContainsString('supportMailError%3A%20Laravel%20callback%20returned%20422', $body);
     }
 
     /**
@@ -907,6 +957,8 @@ class AgentControllerHardeningTest extends TestCase
         $this->setProperty($controller, 'externalApiDomain', 'https://api.example.test');
         $this->setProperty($controller, 'apiDomain', 'https://app.example.test');
         $this->setProperty($controller, 'apiKey', 'the-api-key');
+        $this->setProperty($controller, 'translator', $this->createIdEchoingTranslator());
+        $this->setProperty($controller, 'resourceManager', $this->createResourceManagerMock());
 
         return $controller;
     }
@@ -953,5 +1005,25 @@ class AgentControllerHardeningTest extends TestCase
         $method->setAccessible(true);
 
         return $method->invokeArgs($controller, $arguments);
+    }
+
+    /**
+     * The status pages render through the catalogue; echoing the id keeps these tests independent
+     * of its wording.
+     */
+    private function createIdEchoingTranslator(): Translator
+    {
+        $translator = $this->createMock(Translator::class);
+        $translator->method('translateById')->willReturnArgument(0);
+
+        return $translator;
+    }
+
+    private function createResourceManagerMock(): ResourceManager
+    {
+        $resourceManager = $this->createMock(ResourceManager::class);
+        $resourceManager->method('getPublicPackageResourceUriByPath')->willReturn('/_Resources/Static/Packages/NEOSidekick.AiAssistant/Agent.css');
+
+        return $resourceManager;
     }
 }

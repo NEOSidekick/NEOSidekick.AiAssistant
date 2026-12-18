@@ -40,8 +40,9 @@ use NEOSidekick\AiAssistant\Exception\PatchFailedException;
 class NodePatchService
 {
     /**
-     * More changed pages than this get no review link: the link would exceed what web servers
-     * accept as a request line.
+     * More pages to review than this get no review link: the link would exceed what web servers
+     * accept as a request line. Pages listed only because they are below a moved or deleted page
+     * do not count, since the review link does not name them.
      */
     public const MAX_REVIEW_DOCUMENTS = 20;
 
@@ -122,6 +123,17 @@ class NodePatchService
     private array $changedDocumentNodeIds = [];
 
     /**
+     * Identifiers of the documents the batch changed in their own right: every entry of
+     * $changedDocumentNodeIds except the pages that are there only because they are below a moved
+     * or deleted page. Only these are named in the review link; the review (NEOSidekick.WorkspaceReview)
+     * adds the pages below a moved or deleted page itself, so naming them would only make a large
+     * move exceed MAX_REVIEW_DOCUMENTS.
+     *
+     * @var array<string, true>
+     */
+    private array $reviewDocumentNodeIds = [];
+
+    /**
      * Apply a batch of patches to the content repository.
      *
      * All patches are executed within a database transaction. If any patch
@@ -182,6 +194,7 @@ class NodePatchService
         $this->entityManager->beginTransaction();
         $this->refNodes = [];
         $this->changedDocumentNodeIds = [];
+        $this->reviewDocumentNodeIds = [];
         $results = [];
         // Track current patch index for error reporting in case of unexpected exceptions
         $currentIndex = 0;
@@ -219,18 +232,19 @@ class NodePatchService
         } finally {
             $this->refNodes = [];
             $this->changedDocumentNodeIds = [];
+            $this->reviewDocumentNodeIds = [];
         }
     }
 
     /**
      * Remember the document the node belongs to: the node itself if it is a document, else its
-     * closest document ancestor.
+     * closest document ancestor. The batch changes it in its own right, so the review link names it.
      */
     private function rememberChangedDocumentOf(?NodeInterface $node): void
     {
         while ($node !== null) {
             if ($node->getNodeType()->isOfType('Neos.Neos:Document')) {
-                $this->changedDocumentNodeIds[$node->getIdentifier()] = true;
+                $this->rememberChangedDocument($node->getIdentifier());
                 return;
             }
             $node = $node->getParent();
@@ -238,8 +252,22 @@ class NodePatchService
     }
 
     /**
+     * Remember a document the batch changes in its own right: it is reported and named in the
+     * review link.
+     */
+    private function rememberChangedDocument(string $documentNodeId): void
+    {
+        $this->changedDocumentNodeIds[$documentNodeId] = true;
+        $this->reviewDocumentNodeIds[$documentNodeId] = true;
+    }
+
+    /**
      * Remember the pages below a page that is deleted or moved: their addresses change with it,
      * or they are gone. Content nodes have no pages below them.
+     *
+     * They are reported as changed, but not named in the review link: the review adds the pages
+     * below a moved or deleted page itself. A page below that the batch also changes in its own
+     * right is named all the same, through {@see rememberChangedDocumentOf()}.
      */
     private function rememberDocumentsBelow(NodeInterface $node): void
     {
@@ -253,13 +281,17 @@ class NodePatchService
     }
 
     /**
-     * The context paths of the changed pages that still exist, for the review link: the address
-     * each page has after the batch, in the workspace and dimensions written in.
+     * The context paths of the pages the batch changed in its own right that still exist, for the
+     * review link: the address each page has after the batch, in the workspace and dimensions
+     * written in. Pages that were changed only because they are below a moved or deleted page are
+     * left out (see {@see rememberDocumentsBelow()}), so a moved page with many pages below it
+     * still gets a link.
      *
      * The address is taken from the stored node data, not from the node objects of the context:
      * after a move in dimensions with a fallback chain, the node object of a page below the moved
      * page still returns its old path. A page without node data or with removed node data (a
-     * deleted page and the pages below it) is left out.
+     * deleted page, or a page below it that the batch also changed) is left out and does not count
+     * toward MAX_REVIEW_DOCUMENTS.
      *
      * @param array<string, array<int, string>> $dimensions The resolved dimensions written in
      * @return array<int, string> Empty when no page is left or more than MAX_REVIEW_DOCUMENTS are
@@ -268,7 +300,11 @@ class NodePatchService
     {
         $workspace = $context->getWorkspace();
         $contextPaths = [];
+        // In the order the pages were first changed, like documentNodeIds.
         foreach (array_keys($this->changedDocumentNodeIds) as $documentNodeId) {
+            if (!isset($this->reviewDocumentNodeIds[$documentNodeId])) {
+                continue;
+            }
             $nodeData = $this->nodeDataRepository->findOneByIdentifier((string)$documentNodeId, $workspace, $dimensions);
             if ($nodeData === null || $nodeData->isRemoved()) {
                 continue;
@@ -718,7 +754,7 @@ class NodePatchService
             }
 
             // The document the node leaves changes as well as the one it moves to. A moved page
-            // takes the pages below it along.
+            // takes the pages below it along; those are reported but not named in the review link.
             $this->rememberChangedDocumentOf($node);
             $this->rememberDocumentsBelow($node);
 
@@ -817,7 +853,7 @@ class NodePatchService
         }
         $this->rememberChangedDocumentOf($variantNode);
         foreach ($createdParentVariants as $createdParentVariant) {
-            $this->changedDocumentNodeIds[$createdParentVariant] = true;
+            $this->rememberChangedDocument($createdParentVariant);
         }
 
         return [

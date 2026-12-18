@@ -44,8 +44,10 @@ final class PatchResult implements JsonSerializable
     private array $documentNodeIds;
 
     /**
-     * Context paths of the changed documents that still exist after the batch, in the workspace
-     * and dimensions written in. Empty when none is left or when there are too many for a link.
+     * Context paths of the documents the batch changed in their own right that still exist after
+     * the batch, in the workspace and dimensions written in. Unlike $documentNodeIds, the documents
+     * named only because they are below a deleted or moved document are left out: the review adds
+     * them itself. Empty when none is left or when there are too many for a link.
      * For the controller to build `reviewPath` from; not part of the serialized answer.
      *
      * @var array<int, string>

@@ -13,7 +13,8 @@ use NEOSidekick\AiAssistant\Tests\Functional\FunctionalTestCase;
 /**
  * A successful batch hands the controller the context paths of the pages it changed and that
  * still exist, in the workspace and dimensions written in. The controller builds the review link
- * (`reviewPath`) from them.
+ * (`reviewPath`) from them. The pages that changed only because they are below a moved or deleted
+ * page are not named: the review adds them itself.
  *
  * The pages exist in English: `/page` with a text and `/page/child`, `/other-page`, and
  * `/old` with `/old/sub`. `/page` and `/page/child` have their own `en_UK` variants in live.
@@ -150,12 +151,11 @@ class NodePatchServiceReviewDocumentsTest extends FunctionalTestCase
     }
 
     /**
-     * Both pages have their own en_UK variants, which are not yet in the user workspace. The node
-     * object of the child page still returns its old path after such a move.
+     * The page below is reported as changed, but the review link names only the moved page.
      *
      * @test
      */
-    public function aMovedPageAndThePageBelowItAreNamedByTheirNewAddresses(): void
+    public function aMovedPageIsNamedByItsNewAddressButNotThePageBelowIt(): void
     {
         $result = $this->applyPatches(
             [['operation' => 'moveNode', 'nodeId' => $this->ids['page'], 'targetNodeId' => $this->ids['other-page'], 'position' => 'into']],
@@ -163,13 +163,61 @@ class NodePatchServiceReviewDocumentsTest extends FunctionalTestCase
         );
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->ids['page'], $this->ids['child']], $result->getDocumentNodeIds());
+        $this->assertSame([$this->contextPath('/other-page/page', 'language=en_UK,en')], $result->getReviewDocumentContextPaths());
+    }
+
+    /**
+     * Both pages have their own en_UK variants, which are not yet in the user workspace. The node
+     * object of the child page still returns its old path after such a move.
+     *
+     * @test
+     */
+    public function aPageBelowAMovedPageThatTheBatchAlsoChangedIsNamedByItsNewAddress(): void
+    {
+        $result = $this->applyPatches(
+            [
+                ['operation' => 'updateNode', 'nodeId' => $this->ids['child'], 'properties' => ['title' => 'Child']],
+                ['operation' => 'moveNode', 'nodeId' => $this->ids['page'], 'targetNodeId' => $this->ids['other-page'], 'position' => 'into'],
+            ],
+            self::BRITISH
+        );
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->ids['child'], $this->ids['page']], $result->getDocumentNodeIds());
         $this->assertSame(
             [
-                $this->contextPath('/other-page/page', 'language=en_UK,en'),
                 $this->contextPath('/other-page/page/child', 'language=en_UK,en'),
+                $this->contextPath('/other-page/page', 'language=en_UK,en'),
             ],
             $result->getReviewDocumentContextPaths()
         );
+    }
+
+    /**
+     * The pages below do not count toward the limit: 22 pages move, one is named.
+     *
+     * @test
+     */
+    public function aMovedPageWithMoreThanTwentyPagesBelowItIsNamed(): void
+    {
+        $earlier = $this->applyPatches(
+            $this->createPagesBelow($this->ids['page'], NodePatchService::MAX_REVIEW_DOCUMENTS + 1),
+            self::ENGLISH
+        );
+        $this->assertTrue($earlier->isSuccess(), json_encode($earlier));
+        $createdPageIds = array_map(static fn(array $patchResult): string => $patchResult['createdNodes'][0]->getNodeId(), $earlier->getResults());
+        $this->saveNodesAndTearDownRootNodeAndRepository();
+        $this->setUpRootNodeAndRepository();
+
+        $result = $this->applyPatches(
+            [['operation' => 'moveNode', 'nodeId' => $this->ids['page'], 'targetNodeId' => $this->ids['other-page'], 'position' => 'into']],
+            self::ENGLISH
+        );
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->ids['page'], $this->ids['child'], ...$createdPageIds], $result->getDocumentNodeIds());
+        $this->assertSame([$this->contextPath('/other-page/page', 'language=en')], $result->getReviewDocumentContextPaths());
     }
 
     /**
@@ -192,15 +240,18 @@ class NodePatchServiceReviewDocumentsTest extends FunctionalTestCase
         $this->setUpRootNodeAndRepository();
 
         $result = $this->applyPatches(
-            [['operation' => 'moveNode', 'nodeId' => $this->ids['page'], 'targetNodeId' => $this->ids['other-page'], 'position' => 'into']],
+            [
+                ['operation' => 'updateNode', 'nodeId' => $this->ids['child'], 'properties' => ['title' => 'Moved child']],
+                ['operation' => 'moveNode', 'nodeId' => $this->ids['page'], 'targetNodeId' => $this->ids['other-page'], 'position' => 'into'],
+            ],
             self::BRITISH
         );
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
         $this->assertSame(
             [
-                $this->contextPath('/other-page/page', 'language=en_UK,en'),
                 $this->contextPath('/other-page/page/child', 'language=en_UK,en'),
+                $this->contextPath('/other-page/page', 'language=en_UK,en'),
             ],
             $result->getReviewDocumentContextPaths()
         );
@@ -249,7 +300,8 @@ class NodePatchServiceReviewDocumentsTest extends FunctionalTestCase
     }
 
     /**
-     * The deleted pages do not count: 21 pages are left.
+     * The deleted pages do not count: 21 pages are left. The page below the deleted page is
+     * reported as changed, but not named.
      *
      * @test
      */
@@ -292,9 +344,17 @@ class NodePatchServiceReviewDocumentsTest extends FunctionalTestCase
      */
     private function createPagesBelowOtherPage(int $count): array
     {
+        return $this->createPagesBelow($this->ids['other-page'], $count);
+    }
+
+    /**
+     * @return array<int, array<string, mixed>> one createNode patch per page
+     */
+    private function createPagesBelow(string $parentNodeId, int $count): array
+    {
         return array_fill(0, $count, [
             'operation' => 'createNode',
-            'positionRelativeToNodeId' => $this->ids['other-page'],
+            'positionRelativeToNodeId' => $parentNodeId,
             'nodeType' => self::PAGE_NODE_TYPE,
             'position' => 'into',
             'properties' => ['title' => 'New'],

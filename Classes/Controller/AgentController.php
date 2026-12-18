@@ -32,14 +32,14 @@ use Psr\Log\LoggerInterface;
  */
 class AgentController extends ActionController
 {
-    /** The address the chat's error report writes to as well. */
-    protected const SUPPORT_EMAIL = 'support@neosidekick.com';
-
     /**
      * Renders the consent page in the backend user's interface language, the way Neos's own
      * backend controllers do; without it every label falls back to Flow's default locale.
      */
     use BackendUserTranslationTrait;
+
+    /** The address the chat's error report writes to as well. */
+    protected const SUPPORT_EMAIL = 'support@neosidekick.com';
 
     protected const REDACTED_JWT_PLACEHOLDER = '[REDACTED_JWT]';
 

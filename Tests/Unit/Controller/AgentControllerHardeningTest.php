@@ -573,6 +573,52 @@ class AgentControllerHardeningTest extends TestCase
     }
 
     /**
+     * Without an answer Laravel may still have stored the grant, so the page must not claim
+     * that nothing was authorized.
+     *
+     * @test
+     */
+    public function anUnreachableCallbackCallsTheOutcomeUnknownOnTheHtmlPage(): void
+    {
+        $client = $this->getMockBuilder(Client::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['post'])
+            ->getMock();
+        $client->method('post')->willThrowException(
+            new ConnectException('cURL error 28: timeout', new Request('POST', 'https://api.example.test'))
+        );
+
+        $controller = $this->createAuthorizeController($client, $this->createMock(LoggerInterface::class), new ActionResponse(), 'html');
+
+        $body = $controller->authorizeAction('laravel-state');
+
+        self::assertStringContainsString('failedUnconfirmedMessage', $body);
+        self::assertStringContainsString('failedStepRetryUnconfirmed', $body);
+        self::assertStringNotContainsString('>failedMessage<', $body);
+    }
+
+    /**
+     * An upstream refusal is an answer: there the page may say that nothing was authorized.
+     *
+     * @test
+     */
+    public function anUpstreamRefusalSaysNothingWasAuthorizedOnTheHtmlPage(): void
+    {
+        $client = $this->getMockBuilder(Client::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['post'])
+            ->getMock();
+        $client->method('post')->willReturn(new Response(422, [], ''));
+
+        $controller = $this->createAuthorizeController($client, $this->createMock(LoggerInterface::class), new ActionResponse(), 'html');
+
+        $body = $controller->authorizeAction('laravel-state');
+
+        self::assertStringContainsString('>failedMessage<', $body);
+        self::assertStringNotContainsString('failedUnconfirmedMessage', $body);
+    }
+
+    /**
      * Pending equals full legacy behavior: no RS256 mint, no refresh family, no refresh_token
      * field in the callback payload.
      *

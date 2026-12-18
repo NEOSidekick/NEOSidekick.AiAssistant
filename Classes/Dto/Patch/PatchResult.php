@@ -53,9 +53,12 @@ final class PatchResult implements JsonSerializable
     private bool $executionStarted;
 
     /**
-     * Serialized node addresses of the changed documents that still exist after the batch, in the
-     * workspace and dimensions written in. Empty when none is left or when there are too many for
-     * a link. For the controller to build `reviewPath` from; not part of the serialized answer.
+     * Serialized node addresses of the documents the batch acted on that still exist after the
+     * batch, in the workspace and dimensions written in. Unlike documentNodeIds, a document named
+     * only because it is below a moved or deleted document is left out: the workspace review
+     * decides which other pages are published with the ones named, and the pages below a moved
+     * page follow it there. Empty when none is left or when there are too many for a link. For the
+     * controller to build `reviewPath` from; not part of the serialized answer.
      *
      * @var array<int, string>
      */
@@ -97,7 +100,7 @@ final class PatchResult implements JsonSerializable
      * @param bool $dryRun
      * @param array<int, array<string, mixed>> $results
      * @param array<int, string> $documentNodeIds Identifiers of the documents the batch changed
-     * @param array<int, string> $reviewDocuments Serialized node addresses of the changed documents to review
+     * @param array<int, string> $reviewDocuments Serialized node addresses of the documents the batch acted on, to review
      * @return self
      */
     public static function success(bool $dryRun, array $results, array $documentNodeIds = [], array $reviewDocuments = []): self

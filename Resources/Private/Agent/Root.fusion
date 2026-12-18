@@ -1,7 +1,111 @@
 include: resource://Neos.Fusion/Private/Fusion/Root.fusion
 
+#
+# The consent screens of the agent authorization. AFX does not escape expression output, so every
+# value that does not come from the translation catalogue passes through String.htmlSpecialChars.
+#
+
+prototype(NEOSidekick.AiAssistant:Agent.Page) < prototype(Neos.Fusion:Component) {
+    title = ''
+    content = ''
+
+    # AFX cannot write a doctype; without one the page renders in quirks mode.
+    renderer.@process.doctype = ${'<!DOCTYPE html>' + value}
+    renderer = afx`
+        <html lang={I18n.translate('htmlLanguage', null, [], 'Agent', 'NEOSidekick.AiAssistant')}>
+            <head>
+                <meta charset="utf-8" />
+                <meta name="viewport" content="width=device-width, initial-scale=1" />
+                <meta name="robots" content="noindex" />
+                <title>{props.title}</title>
+                <link rel="stylesheet" href={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Agent.css')} />
+            </head>
+            <body>
+                <main class="card">
+                    <div class="brand"><img src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/neosidekick-logo.svg')} alt="NEOSidekick" /></div>
+                    {props.content}
+                </main>
+            </body>
+        </html>
+    `
+}
+
+# The requesting party on the left, this website on the right.
+prototype(NEOSidekick.AiAssistant:Agent.Pair) < prototype(Neos.Fusion:Component) {
+    tile = ''
+    label = ''
+    siteHost = ''
+
+    renderer = afx`
+        <div class="pair">
+            <div class="party"><div class="tile">{props.tile}</div><span>{props.label}</span></div>
+            <div class="link" aria-hidden="true"><b></b><b></b><span class="lock"><svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="2"></rect><path d="M7 9V6.8a3 3 0 0 1 6 0V9"></path></svg></span><b></b><b></b></div>
+            <div class="party"><div class="tile"><img src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/site.svg')} alt="" /></div><span>{String.htmlSpecialChars(props.siteHost)}</span></div>
+        </div>
+    `
+}
+
+prototype(NEOSidekick.AiAssistant:Agent.Identity) < prototype(Neos.Fusion:Component) {
+    userName = ''
+    userInitials = ''
+    accountIdentifier = ''
+
+    renderer = afx`
+        <div class="who">
+            <span class="avatar" aria-hidden="true">{String.htmlSpecialChars(props.userInitials)}</span>
+            <div>
+                <strong>{String.htmlSpecialChars(props.userName)}</strong>
+                <small @if.hasAccount={props.accountIdentifier != ''}>{I18n.translate('signedInAs', null, ['<b>' + String.htmlSpecialChars(props.accountIdentifier) + '</b>'], 'Agent', 'NEOSidekick.AiAssistant')}</small>
+            </div>
+        </div>
+    `
+}
+
+prototype(NEOSidekick.AiAssistant:Agent.Permission) < prototype(Neos.Fusion:Component) {
+    id = ''
+    allowed = true
+
+    renderer = afx`
+        <li class={props.allowed ? 'y' : 'n'}>
+            <svg @if.allowed={props.allowed} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8"></path></svg>
+            <svg @if.denied={!props.allowed} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l8 8M14 6l-8 8"></path></svg>
+            <span>{I18n.translate(props.id, null, [], 'Agent', 'NEOSidekick.AiAssistant')}</span>
+        </li>
+    `
+}
+
+# What the grant allows, grouped by when it takes effect. Checked against the MCP tools: the chat
+# additionally keeps agent notes, which external applications have no tool for.
+prototype(NEOSidekick.AiAssistant:Agent.Permissions) < prototype(Neos.Fusion:Component) {
+    isChat = true
+    cannotHeading = ''
+
+    renderer = afx`
+        <p class="perm-h">{I18n.translate('permissionsDraftHeading', null, [], 'Agent', 'NEOSidekick.AiAssistant')}</p>
+        <ul class="perms">
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionReadContent" />
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionEditContent" />
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionCreateLanguageVersions" />
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionWriteSeoMetadata" />
+        </ul>
+        <p class="perm-h">{I18n.translate('permissionsImmediateHeading', null, [], 'Agent', 'NEOSidekick.AiAssistant')}</p>
+        <ul class="perms">
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionUploadMedia" />
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionSaveAgentNotes" @if.isChat={props.isChat} />
+        </ul>
+        <p class="perm-h">{props.cannotHeading}</p>
+        <ul class="perms">
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionNoPublishing" allowed={false} />
+            <NEOSidekick.AiAssistant:Agent.Permission id="permissionNoMoreRights" allowed={false} />
+        </ul>
+    `
+}
+
 NEOSidekick.AiAssistant.AgentController.index = Neos.Fusion:Component {
     userName = ${userName}
+    userInitials = ${userInitials}
+    accountIdentifier = ${accountIdentifier}
+    siteHost = ${siteHost}
     csrfToken = ${csrfToken}
     authorizeActionUri = ${authorizeActionUri}
     state = ${state}
@@ -9,67 +113,95 @@ NEOSidekick.AiAssistant.AgentController.index = Neos.Fusion:Component {
     consumer = ${consumer}
     # A client without a name (or one the sanitizer emptied) must not render as an empty pair of quotes
     clientName = ${clientName != '' ? clientName : I18n.translate('NEOSidekick.AiAssistant:Agent:externalClientUnnamed')}
+    clientTrust = ${clientTrust}
+    clientIcon = ${clientIcon}
     redirectHost = ${redirectHost}
     declineUri = ${declineUri}
 
-    renderer = afx`
-        <html>
-            <head>
-                <title>{I18n.translate('NEOSidekick.AiAssistant:Agent:pageTitle')}</title>
-                <link rel="stylesheet" href={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Agent.css')} />
-            </head>
-            <body>
-                <div class="auth-container" @if.isChatConsent={!props.isExternalConsent}>
+    isKnownClient = ${this.clientTrust == 'verified' || this.clientTrust == 'local'}
+    isMismatch = ${this.clientTrust == 'mismatch'}
+    # A name the application chose itself is quoted unless NEOSidekick recognized it.
+    shownClientName = ${this.isKnownClient ? String.htmlSpecialChars(this.clientName) : I18n.translate('quotedClientName', null, [String.htmlSpecialChars(this.clientName)], 'Agent', 'NEOSidekick.AiAssistant')}
+    hostMarkup = ${'<span class="mono">' + String.htmlSpecialChars(this.redirectHost != '' ? this.redirectHost : I18n.translate('NEOSidekick.AiAssistant:Agent:redirectHostUnknown')) + '</span>'}
+
+    renderer = Neos.Fusion:Case {
+        chat {
+            condition = ${!props.isExternalConsent}
+            renderer = afx`
+                <NEOSidekick.AiAssistant:Agent.Page title={I18n.translate('NEOSidekick.AiAssistant:Agent:pageTitle')}>
+                    <NEOSidekick.AiAssistant:Agent.Pair siteHost={props.siteHost} label={I18n.translate('NEOSidekick.AiAssistant:Agent:chatPartyLabel')}>
+                        <img @path="tile" src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/neosidekick-chat.svg')} alt="" />
+                    </NEOSidekick.AiAssistant:Agent.Pair>
                     <h1>{I18n.translate('NEOSidekick.AiAssistant:Agent:authorizationTitle')}</h1>
-                    <p>{I18n.translate('NEOSidekick.AiAssistant:Agent:authorizationMessage')}</p>
-                    <form method="POST" action={props.authorizeActionUri}>
+                    <p class="lead">{I18n.translate('NEOSidekick.AiAssistant:Agent:authorizationMessage')}</p>
+                    <NEOSidekick.AiAssistant:Agent.Identity userName={props.userName} userInitials={props.userInitials} accountIdentifier={props.accountIdentifier} />
+                    <NEOSidekick.AiAssistant:Agent.Permissions isChat={true} cannotHeading={I18n.translate('NEOSidekick.AiAssistant:Agent:chatCannotHeading')} />
+                    <form method="POST" action={props.authorizeActionUri} class="actions">
                         <input type="hidden" name="__csrfToken" value={props.csrfToken} />
                         <input type="hidden" name="state" value={props.state} />
-                        <button type="submit" class="auth-button">
+                        <button type="button" class="btn btn-secondary" onclick="window.close()">
+                            {I18n.translate('NEOSidekick.AiAssistant:Agent:notNowButton')}
+                        </button>
+                        <button type="submit" class="btn btn-primary">
                             {I18n.translate('NEOSidekick.AiAssistant:Agent:authorizeButton')}
                         </button>
                     </form>
-                </div>
-                <div class="auth-container" @if.isExternalConsent={props.isExternalConsent}>
-                    <h1>{I18n.translate('NEOSidekick.AiAssistant:Agent:externalAuthorizationTitle')}</h1>
-                    <p>{I18n.translate('externalClientMessage', null, [String.htmlSpecialChars(props.clientName)], 'Agent', 'NEOSidekick.AiAssistant')}</p>
-                    <p>{I18n.translate('externalIdentityMessage', null, [String.htmlSpecialChars(props.userName)], 'Agent', 'NEOSidekick.AiAssistant')}</p>
-                    <p>{I18n.translate('externalRedirectMessage', null, [String.htmlSpecialChars(props.redirectHost)], 'Agent', 'NEOSidekick.AiAssistant')}</p>
-                    <form method="POST" action={props.authorizeActionUri}>
+                    <p class="fine">{I18n.translate('NEOSidekick.AiAssistant:Agent:chatFootnote')}</p>
+                </NEOSidekick.AiAssistant:Agent.Page>
+            `
+        }
+        external {
+            condition = true
+            renderer = afx`
+                <NEOSidekick.AiAssistant:Agent.Page title={I18n.translate('externalPageTitle', null, [String.htmlSpecialChars(props.clientName), String.htmlSpecialChars(props.siteHost)], 'Agent', 'NEOSidekick.AiAssistant')}>
+                    <NEOSidekick.AiAssistant:Agent.Pair siteHost={props.siteHost} label={props.shownClientName}>
+                        <Neos.Fusion:Join @path="tile">
+                            <img @if.known={props.clientIcon != ''} src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/' + props.clientIcon + '.svg')} alt="" />
+                            <img @if.mismatch={props.isMismatch} src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/mismatch.svg')} alt="" />
+                            <span @if.unknown={props.clientIcon == '' && !props.isMismatch} class="letter">{String.htmlSpecialChars(String.toUpperCase(String.substr(props.clientName, 0, 1)))}</span>
+                        </Neos.Fusion:Join>
+                    </NEOSidekick.AiAssistant:Agent.Pair>
+                    <h1>{I18n.translate('externalAuthorizationTitle', null, [props.shownClientName], 'Agent', 'NEOSidekick.AiAssistant')}</h1>
+                    <p class="lead">{I18n.translate('externalAuthorizationMessage', null, ['<span class="mono">' + String.htmlSpecialChars(props.siteHost) + '</span>'], 'Agent', 'NEOSidekick.AiAssistant')}</p>
+                    <div class={'note trust-' + props.clientTrust}>
+                        <svg @if.verified={props.clientTrust == 'verified'} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5l6 2.3v4.6c0 4-2.6 6.9-6 8.1-3.4-1.2-6-4.1-6-8.1V4.8z"></path><path d="M7.2 10l2 2 3.6-3.8" stroke-linecap="round"></path></svg>
+                        <svg @if.local={props.clientTrust == 'local'} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4.5" width="12" height="8.5" rx="1.5"></rect><path d="M2 15.5h16" stroke-linecap="round"></path></svg>
+                        <svg @if.warning={!props.isKnownClient} viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 3l7.5 13h-15z"></path><path d="M10 8v3.5M10 13.8v.1"></path></svg>
+                        <span><strong>{I18n.translate('trustTitle.' + props.clientTrust, null, [], 'Agent', 'NEOSidekick.AiAssistant')}</strong> {I18n.translate('trustMessage.' + props.clientTrust, null, [props.hostMarkup, String.htmlSpecialChars(props.clientName)], 'Agent', 'NEOSidekick.AiAssistant')}</span>
+                    </div>
+                    <NEOSidekick.AiAssistant:Agent.Identity userName={props.userName} userInitials={props.userInitials} accountIdentifier={props.accountIdentifier} />
+                    <NEOSidekick.AiAssistant:Agent.Permissions isChat={false} cannotHeading={props.isKnownClient ? I18n.translate('externalCannotHeading', null, [String.htmlSpecialChars(props.clientName)], 'Agent', 'NEOSidekick.AiAssistant') : I18n.translate('NEOSidekick.AiAssistant:Agent:unknownClientCannotHeading')} />
+                    <form method="POST" action={props.authorizeActionUri} class={props.isMismatch ? 'actions actions-mismatch' : 'actions'}>
                         <input type="hidden" name="__csrfToken" value={props.csrfToken} />
                         <input type="hidden" name="state" value={props.state} />
                         <input type="hidden" name="consumer" value={props.consumer} />
-                        <button type="submit" class="auth-button">
-                            {I18n.translate('NEOSidekick.AiAssistant:Agent:externalAuthorizeButton')}
+                        <a href={props.declineUri} class={props.isMismatch ? 'btn btn-primary' : 'btn btn-secondary'}>{I18n.translate('NEOSidekick.AiAssistant:Agent:externalDeclineLink')}</a>
+                        <button type="submit" class={props.isMismatch ? 'btn btn-danger-quiet' : 'btn btn-primary'}>
+                            {I18n.translate(props.isMismatch ? 'NEOSidekick.AiAssistant:Agent:externalAuthorizeAnywayButton' : 'NEOSidekick.AiAssistant:Agent:externalAuthorizeButton')}
                         </button>
                     </form>
-                    <p class="auth-decline">
-                        <a href={props.declineUri}>{I18n.translate('NEOSidekick.AiAssistant:Agent:externalDeclineLink')}</a>
-                    </p>
-                </div>
-            </body>
-        </html>
-    `
+                    <p class="fine">{I18n.translate('NEOSidekick.AiAssistant:Agent:externalFootnote')}</p>
+                </NEOSidekick.AiAssistant:Agent.Page>
+            `
+        }
+    }
 }
 
 NEOSidekick.AiAssistant.AuthorizationRedirectController.index = Neos.Fusion:Component {
     authorizationUrl = ${authorizationUrl}
 
     renderer = afx`
-        <html>
-            <head>
-                <title>{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationPageTitle')}</title>
-                <link rel="stylesheet" href={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Agent.css')} />
-            </head>
-            <body>
-                <div class="auth-container">
-                    <h1>{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationTitle')}</h1>
-                    <p>{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationMessage')}</p>
-                    <a href={props.authorizationUrl} class="auth-button">
-                        {I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationButton')}
-                    </a>
-                </div>
-            </body>
-        </html>
+        <NEOSidekick.AiAssistant:Agent.Page title={I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationPageTitle')}>
+            <div class="status info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 2.7v5.4c0 4.7-3 8.1-7 9.5-4-1.4-7-4.8-7-9.5V5.7z"></path><path d="M9 12l2.2 2.2L15.5 10" stroke-linecap="round"></path></svg></div>
+            <h1>{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationTitle')}</h1>
+            <p class="lead">{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationMessage')}</p>
+            <div class="actions">
+                <a href={props.authorizationUrl} class="btn btn-primary">{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationButton')}</a>
+            </div>
+            <details>
+                <summary>{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationWhy')}</summary>
+                <p>{I18n.translate('NEOSidekick.AiAssistant:Agent:continueAuthorizationWhyAnswer')}</p>
+            </details>
+        </NEOSidekick.AiAssistant:Agent.Page>
     `
 }

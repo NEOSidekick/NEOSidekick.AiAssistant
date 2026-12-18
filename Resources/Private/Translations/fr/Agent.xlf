@@ -2,65 +2,277 @@
 <xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
     <file original="" source-language="en" target-language="fr" datatype="plaintext">
         <body>
+            <trans-unit id="htmlLanguage" xml:space="preserve">
+                <source>en</source>
+                <target xml:lang="fr" state="translated">fr</target>
+            </trans-unit>
             <trans-unit id="pageTitle" xml:space="preserve">
-                <source>NEOSidekick Agent Authorization</source>
-                <target xml:lang="fr" state="translated">Autorisation de l'agent NEOSidekick</target>
+                <source>Enable the NEOSidekick chat</source>
+                <target xml:lang="fr" state="translated">Activer le chat NEOSidekick</target>
+            </trans-unit>
+            <trans-unit id="chatPartyLabel" xml:space="preserve">
+                <source>NEOSidekick chat</source>
+                <target xml:lang="fr" state="translated">Chat NEOSidekick</target>
             </trans-unit>
             <trans-unit id="authorizationTitle" xml:space="preserve">
-                <source>Allow NEOSidekick to work together with you</source>
-                <target xml:lang="fr" state="translated">Autorise NEOSidekick à travailler avec toi</target>
+                <source>Enable the chat once</source>
+                <target xml:lang="fr" state="translated">Activer le chat une fois</target>
             </trans-unit>
             <trans-unit id="authorizationMessage" xml:space="preserve">
-                <source>Allow NEOSidekick to access your workspace, read and write content. The chat will never publish any changes to live, you are always in control of what is published.</source>
-                <target xml:lang="fr" state="translated">Autorise NEOSidekick à accéder à ton espace de travail, à lire et à écrire du contenu. Le chat ne publiera jamais de modifications en ligne – tu gardes toujours le contrôle de ce qui est publié.</target>
+                <source>So the chat can work on this website with you, it needs your permission. It acts with your rights, never more.</source>
+                <target xml:lang="fr" state="translated">Pour que le chat puisse travailler avec toi sur ce site, il a besoin de ton autorisation. Il agit avec tes droits, jamais plus.</target>
+            </trans-unit>
+            <trans-unit id="signedInAs" xml:space="preserve">
+                <source>Signed in to Neos as {0}</source>
+                <target xml:lang="fr" state="translated">Connecté à Neos en tant que {0}</target>
+            </trans-unit>
+            <trans-unit id="permissionsDraftHeading" xml:space="preserve">
+                <source>In Neos, as a draft</source>
+                <target xml:lang="fr" state="translated">Dans Neos, en brouillon</target>
+            </trans-unit>
+            <trans-unit id="permissionReadContent" xml:space="preserve">
+                <source>Read and search pages and content</source>
+                <target xml:lang="fr" state="translated">Lire et rechercher des pages et des contenus</target>
+            </trans-unit>
+            <trans-unit id="permissionEditContent" xml:space="preserve">
+                <source>Create, change, move, hide and delete pages and elements</source>
+                <target xml:lang="fr" state="translated">Créer, modifier, déplacer, masquer et supprimer des pages et des éléments</target>
+            </trans-unit>
+            <trans-unit id="permissionCreateLanguageVersions" xml:space="preserve">
+                <source>Create language versions of pages</source>
+                <target xml:lang="fr" state="translated">Créer des versions linguistiques des pages</target>
+            </trans-unit>
+            <trans-unit id="permissionWriteSeoMetadata" xml:space="preserve">
+                <source>Write SEO titles and meta descriptions</source>
+                <target xml:lang="fr" state="translated">Rédiger des titres SEO et des méta-descriptions</target>
+            </trans-unit>
+            <trans-unit id="permissionsImmediateHeading" xml:space="preserve">
+                <source>Takes effect immediately</source>
+                <target xml:lang="fr" state="translated">Effet immédiat</target>
+            </trans-unit>
+            <trans-unit id="permissionUploadMedia" xml:space="preserve">
+                <source>Upload images and files to the media library</source>
+                <target xml:lang="fr" state="translated">Téléverser des images et des fichiers dans la médiathèque</target>
+            </trans-unit>
+            <trans-unit id="permissionSaveAgentNotes" xml:space="preserve">
+                <source>Save internal agent notes</source>
+                <target xml:lang="fr" state="translated">Enregistrer des notes internes de l'agent</target>
+            </trans-unit>
+            <trans-unit id="chatCannotHeading" xml:space="preserve">
+                <source>The chat cannot</source>
+                <target xml:lang="fr" state="translated">Le chat ne peut pas</target>
+            </trans-unit>
+            <trans-unit id="externalCannotHeading" xml:space="preserve">
+                <source>{0} cannot</source>
+                <target xml:lang="fr" state="translated">{0} ne peut pas</target>
+            </trans-unit>
+            <trans-unit id="unknownClientCannotHeading" xml:space="preserve">
+                <source>The app cannot</source>
+                <target xml:lang="fr" state="translated">L'application ne peut pas</target>
+            </trans-unit>
+            <trans-unit id="permissionNoPublishing" xml:space="preserve">
+                <source>Publish live</source>
+                <target xml:lang="fr" state="translated">Publier en ligne</target>
+            </trans-unit>
+            <trans-unit id="permissionNoMoreRights" xml:space="preserve">
+                <source>Do more than you may in Neos yourself</source>
+                <target xml:lang="fr" state="translated">Faire plus que ce que tu as le droit de faire dans Neos</target>
             </trans-unit>
             <trans-unit id="authorizeButton" xml:space="preserve">
-                <source>Authorize</source>
-                <target xml:lang="fr" state="translated">Autoriser</target>
+                <source>Enable chat</source>
+                <target xml:lang="fr" state="translated">Activer le chat</target>
+            </trans-unit>
+            <trans-unit id="notNowButton" xml:space="preserve">
+                <source>Not now</source>
+                <target xml:lang="fr" state="translated">Pas maintenant</target>
+            </trans-unit>
+            <trans-unit id="chatFootnote" xml:space="preserve">
+                <source>Logging out of Neos ends the chat's access right away, on all your devices.</source>
+                <target xml:lang="fr" state="translated">La déconnexion de Neos met fin immédiatement à l'accès du chat, sur tous tes appareils.</target>
             </trans-unit>
             <trans-unit id="continueAuthorizationPageTitle" xml:space="preserve">
-                <source>Continue authorization</source>
-                <target xml:lang="fr" state="translated">Poursuivre l'autorisation</target>
+                <source>One more click to allow access</source>
+                <target xml:lang="fr" state="translated">Encore un clic pour autoriser l'accès</target>
             </trans-unit>
             <trans-unit id="continueAuthorizationTitle" xml:space="preserve">
-                <source>Continue authorization</source>
-                <target xml:lang="fr" state="translated">Poursuivre l'autorisation</target>
+                <source>One more click to allow access</source>
+                <target xml:lang="fr" state="translated">Encore un clic pour autoriser l'accès</target>
             </trans-unit>
             <trans-unit id="continueAuthorizationMessage" xml:space="preserve">
-                <source>Your Neos CMS uses strict security with SameSite session cookies. For this reason we need an extra-approval click.</source>
-                <target xml:lang="fr" state="translated">Ton Neos CMS applique une sécurité stricte avec des cookies de session SameSite. C'est pourquoi un clic de confirmation supplémentaire est nécessaire.</target>
+                <source>Your Neos installation protects sign-ins especially strictly. So please confirm once that you want to continue yourself.</source>
+                <target xml:lang="fr" state="translated">Ton installation Neos protège la connexion de manière particulièrement stricte. Confirme donc une fois que tu veux continuer toi-même.</target>
             </trans-unit>
             <trans-unit id="continueAuthorizationButton" xml:space="preserve">
-                <source>Continue authorization</source>
-                <target xml:lang="fr" state="translated">Poursuivre l'autorisation</target>
+                <source>Continue</source>
+                <target xml:lang="fr" state="translated">Continuer</target>
+            </trans-unit>
+            <trans-unit id="continueAuthorizationWhy" xml:space="preserve">
+                <source>Why is this step needed?</source>
+                <target xml:lang="fr" state="translated">Pourquoi cette étape est-elle nécessaire ?</target>
+            </trans-unit>
+            <trans-unit id="continueAuthorizationWhyAnswer" xml:space="preserve">
+                <source>Neos only sends its sign-in cookie on clicks within the same website (SameSite). Clicking this button is such a click, so Neos recognizes you.</source>
+                <target xml:lang="fr" state="translated">Neos n'envoie son cookie de connexion que lors de clics sur le même site (SameSite). Cliquer sur ce bouton en fait partie : Neos te reconnaît ainsi.</target>
+            </trans-unit>
+            <trans-unit id="externalPageTitle" xml:space="preserve">
+                <source>Connect {0} to {1}</source>
+                <target xml:lang="fr" state="translated">Connecter {0} à {1}</target>
             </trans-unit>
             <trans-unit id="externalAuthorizationTitle" xml:space="preserve">
-                <source>Connect an external application</source>
-                <target xml:lang="fr" state="translated">Connecter une application externe</target>
+                <source>{0} wants to access your Neos website</source>
+                <target xml:lang="fr" state="translated">{0} souhaite accéder à ton site Neos</target>
+            </trans-unit>
+            <trans-unit id="externalAuthorizationMessage" xml:space="preserve">
+                <source>The app then works on {0} with your own editor rights.</source>
+                <target xml:lang="fr" state="translated">L'application travaillera alors sur {0} avec tes propres droits de rédaction.</target>
             </trans-unit>
             <trans-unit id="externalClientUnnamed" xml:space="preserve">
                 <source>Unnamed client</source>
                 <target xml:lang="fr" state="translated">Application sans nom</target>
             </trans-unit>
-            <trans-unit id="externalClientMessage" xml:space="preserve">
-                <source>An application calling itself "{0}" (not verified by NEOSidekick) is asking for access to this Neos installation.</source>
-                <target xml:lang="fr" state="translated">Une application qui se présente sous le nom « {0} » (non vérifiée par NEOSidekick) demande l'accès à cette installation Neos.</target>
+            <trans-unit id="quotedClientName" xml:space="preserve">
+                <source>“{0}”</source>
+                <target xml:lang="fr" state="translated">« {0} »</target>
             </trans-unit>
-            <trans-unit id="externalIdentityMessage" xml:space="preserve">
-                <source>If you allow it, the application can read and write content with your own editor permissions, as {0}. It will never publish anything to live.</source>
-                <target xml:lang="fr" state="translated">Si tu l'autorises, l'application pourra lire et écrire du contenu avec tes propres droits de rédaction, en tant que {0}. Elle ne publiera jamais rien en ligne.</target>
+            <trans-unit id="redirectHostUnknown" xml:space="preserve">
+                <source>an unknown address</source>
+                <target xml:lang="fr" state="translated">une adresse inconnue</target>
             </trans-unit>
-            <trans-unit id="externalRedirectMessage" xml:space="preserve">
-                <source>The application says it will send you back to {0} afterwards.</source>
-                <target xml:lang="fr" state="translated">L'application indique qu'elle te redirigera ensuite vers {0}.</target>
+            <trans-unit id="trustTitle.verified" xml:space="preserve">
+                <source>Known app.</source>
+                <target xml:lang="fr" state="translated">Application connue.</target>
+            </trans-unit>
+            <trans-unit id="trustMessage.verified" xml:space="preserve">
+                <source>After you allow access, you go back to {0}, the address of {1}.</source>
+                <target xml:lang="fr" state="translated">Après l'autorisation, tu reviens sur {0}, l'adresse de {1}.</target>
+            </trans-unit>
+            <trans-unit id="trustTitle.local" xml:space="preserve">
+                <source>App on your computer.</source>
+                <target xml:lang="fr" state="translated">Application sur ton ordinateur.</target>
+            </trans-unit>
+            <trans-unit id="trustMessage.local" xml:space="preserve">
+                <source>Access goes directly to {0} on this device. Only allow it if you just started {1} yourself.</source>
+                <target xml:lang="fr" state="translated">L'accès est transmis directement à {0} sur cet appareil. Ne l'autorise que si tu viens de lancer {1} toi-même.</target>
+            </trans-unit>
+            <trans-unit id="trustTitle.unknown" xml:space="preserve">
+                <source>NEOSidekick doesn't know this app.</source>
+                <target xml:lang="fr" state="translated">NEOSidekick ne connaît pas cette application.</target>
+            </trans-unit>
+            <trans-unit id="trustMessage.unknown" xml:space="preserve">
+                <source>It sends you on to {0}. Only allow access if you just started the connection yourself and trust the provider.</source>
+                <target xml:lang="fr" state="translated">Elle te renvoie vers {0}. N'autorise l'accès que si tu viens de lancer la connexion toi-même et que tu fais confiance au fournisseur.</target>
+            </trans-unit>
+            <trans-unit id="trustTitle.mismatch" xml:space="preserve">
+                <source>Careful, this doesn't add up.</source>
+                <target xml:lang="fr" state="translated">Attention, quelque chose ne colle pas.</target>
+            </trans-unit>
+            <trans-unit id="trustMessage.mismatch" xml:space="preserve">
+                <source>This app calls itself “{1}”, but sends you to {0} instead of its known address. This is what phishing attempts look like.</source>
+                <target xml:lang="fr" state="translated">Cette application se nomme « {1} », mais te renvoie vers {0} au lieu de son adresse connue. C'est à cela que ressemblent les tentatives d'hameçonnage.</target>
             </trans-unit>
             <trans-unit id="externalAuthorizeButton" xml:space="preserve">
                 <source>Allow access</source>
                 <target xml:lang="fr" state="translated">Autoriser l'accès</target>
             </trans-unit>
+            <trans-unit id="externalAuthorizeAnywayButton" xml:space="preserve">
+                <source>Allow anyway</source>
+                <target xml:lang="fr" state="translated">Autoriser quand même</target>
+            </trans-unit>
             <trans-unit id="externalDeclineLink" xml:space="preserve">
-                <source>Cancel and deny access</source>
-                <target xml:lang="fr" state="translated">Annuler et refuser l'accès</target>
+                <source>Cancel</source>
+                <target xml:lang="fr" state="translated">Annuler</target>
+            </trans-unit>
+            <trans-unit id="externalFootnote" xml:space="preserve">
+                <source>You can disconnect the app at any time in Neos under NEOSidekick AI-Assistant → Configuration → Connected apps.</source>
+                <target xml:lang="fr" state="translated">Tu peux déconnecter l'application à tout moment dans Neos, sous Assistant IA NEOSidekick → Configuration → Applications connectées.</target>
+            </trans-unit>
+            <trans-unit id="completePageTitle" xml:space="preserve">
+                <source>Chat enabled</source>
+                <target xml:lang="fr" state="translated">Chat activé</target>
+            </trans-unit>
+            <trans-unit id="completeTitle" xml:space="preserve">
+                <source>Done – the chat is enabled</source>
+                <target xml:lang="fr" state="translated">C'est fait – le chat est activé</target>
+            </trans-unit>
+            <trans-unit id="completeMessage" xml:space="preserve">
+                <source>You can go back to Neos. This window closes by itself in a moment.</source>
+                <target xml:lang="fr" state="translated">Tu peux retourner dans Neos. Cette fenêtre se ferme d'elle-même dans un instant.</target>
+            </trans-unit>
+            <trans-unit id="closeWindowButton" xml:space="preserve">
+                <source>Close window</source>
+                <target xml:lang="fr" state="translated">Fermer la fenêtre</target>
+            </trans-unit>
+            <trans-unit id="failedPageTitle" xml:space="preserve">
+                <source>Authorization not completed</source>
+                <target xml:lang="fr" state="translated">Autorisation non terminée</target>
+            </trans-unit>
+            <trans-unit id="failedTitle" xml:space="preserve">
+                <source>The authorization didn't work</source>
+                <target xml:lang="fr" state="translated">L'autorisation n'a pas abouti</target>
+            </trans-unit>
+            <trans-unit id="failedMessage" xml:space="preserve">
+                <source>Neos couldn't complete the authorization with NEOSidekick. Nothing was authorized.</source>
+                <target xml:lang="fr" state="translated">Neos n'a pas pu terminer l'autorisation auprès de NEOSidekick. Rien n'a été autorisé.</target>
+            </trans-unit>
+            <trans-unit id="failedStepClose" xml:space="preserve">
+                <source>Close this window.</source>
+                <target xml:lang="fr" state="translated">Ferme cette fenêtre.</target>
+            </trans-unit>
+            <trans-unit id="failedStepRetry" xml:space="preserve">
+                <source>Start the authorization again.</source>
+                <target xml:lang="fr" state="translated">Relance l'autorisation.</target>
+            </trans-unit>
+            <trans-unit id="failedUnconfirmedMessage" xml:space="preserve">
+                <source>Neos got no reply from NEOSidekick, so it can't tell whether the authorization went through.</source>
+                <target xml:lang="fr" state="translated">Neos n'a reçu aucune réponse de NEOSidekick et ne sait donc pas si l'autorisation a abouti.</target>
+            </trans-unit>
+            <trans-unit id="failedStepRetryUnconfirmed" xml:space="preserve">
+                <source>If the access still does not work, start the authorization again.</source>
+                <target xml:lang="fr" state="translated">Si l'accès ne fonctionne toujours pas, relance l'autorisation.</target>
+            </trans-unit>
+            <trans-unit id="supportReference" xml:space="preserve">
+                <source>Support reference:</source>
+                <target xml:lang="fr" state="translated">Référence pour le support :</target>
+            </trans-unit>
+            <trans-unit id="supportButton" xml:space="preserve">
+                <source>Write to support</source>
+                <target xml:lang="fr" state="translated">Écrire au support</target>
+            </trans-unit>
+            <trans-unit id="supportMailSubject" xml:space="preserve">
+                <source>Authorization in Neos failed</source>
+                <target xml:lang="fr" state="translated">L'autorisation dans Neos a échoué</target>
+            </trans-unit>
+            <trans-unit id="supportMailGreeting" xml:space="preserve">
+                <source>Hello NEOSidekick team,</source>
+                <target xml:lang="fr" state="translated">Bonjour l'équipe NEOSidekick,</target>
+            </trans-unit>
+            <trans-unit id="supportMailIntro" xml:space="preserve">
+                <source>the authorization in Neos didn't work.</source>
+                <target xml:lang="fr" state="translated">l'autorisation dans Neos n'a pas fonctionné.</target>
+            </trans-unit>
+            <trans-unit id="supportMailWhatIDid" xml:space="preserve">
+                <source>What I did:</source>
+                <target xml:lang="fr" state="translated">Ce que j'ai fait :</target>
+            </trans-unit>
+            <trans-unit id="supportMailError" xml:space="preserve">
+                <source>Error</source>
+                <target xml:lang="fr" state="translated">Erreur</target>
+            </trans-unit>
+            <trans-unit id="supportMailWebsite" xml:space="preserve">
+                <source>Website</source>
+                <target xml:lang="fr" state="translated">Site web</target>
+            </trans-unit>
+            <trans-unit id="supportMailTime" xml:space="preserve">
+                <source>Time (UTC)</source>
+                <target xml:lang="fr" state="translated">Heure (UTC)</target>
+            </trans-unit>
+            <trans-unit id="supportMailBrowser" xml:space="preserve">
+                <source>Browser</source>
+                <target xml:lang="fr" state="translated">Navigateur</target>
+            </trans-unit>
+            <trans-unit id="technicalDetails" xml:space="preserve">
+                <source>Technical details</source>
+                <target xml:lang="fr" state="translated">Détails techniques</target>
             </trans-unit>
         </body>
     </file>

@@ -168,7 +168,7 @@ Next we create SEO titles and meta description optimized for the given focus key
 
 Images boost user engagement, but search engines can't interpret visuals—they rely on alt text. 
 
-The [Image Description Generator](#image-description-generator) helps you create effective descriptions for your media. This improves the searchability of extensive media libraries and by serving as a [fallback alternative text for images](https://neosidekick.com/en/product/features/image-description-generator) it makes your site more accessible. To craft SEO-optimized alt texts, it's crucial to understand the page content and context. The same image can need different descriptions depending on how it's used. Since Neos NodeTypes do not automatically link image attributes to alt text properties, you must [configure these details for NEOSidekick in YAML](https://neosidekick.com/produkt/features/property-text-generieren#alt-tags). After this setup, you can generate SEO-friendly alt texts directly in the Neos content editor. Here, you can also systematically apply these alt texts on bulk.
+The [Image Description Generator](#image-description-generator) helps you create effective descriptions for your media. This improves the searchability of extensive media libraries and by serving as a [fallback alternative text for images](https://neosidekick.com/en/product/features/image-description-generator) it makes your site more accessible. To craft SEO-optimized alt texts, it's crucial to understand the page content and context. The same image can need different descriptions depending on how it's used. Since Neos NodeTypes do not automatically link image attributes to alt text properties, you must [configure these details for NEOSidekick in YAML](https://neosidekick.com/en/docs/developers/editors/image-alt-texts-and-titles#configure-the-nodetype). After this setup, you can generate SEO-friendly alt texts directly in the Neos content editor. Here, you can also systematically apply these alt texts on bulk.
 
 NEOSidekick can identify the most relevant pages for you and provide suggestions for each image title and alternative text of these pages.
 
@@ -234,7 +234,7 @@ in `customPrompt`.
 
 ### API Key
 
-Try NEOSidekick free for 14 days, then [choose a plan](https://www.neosidekick.com/en/pricing).
+Try NEOSidekick free for 14 days, then [choose a plan](https://neosidekick.com/en/pricing).
 To configure your license key, add the following to your Settings.yaml:
 
 ```yaml
@@ -417,7 +417,7 @@ record for each public host you serve the backend on.
 ### Page-specific AI briefings
 
 By default, we add the mixin `NEOSidekick.AiAssistant:Mixin.AiPageBriefing` to the Neos.Neos:Document NodeType to allow editors to fine-tune the NEOSidekick AI Assistant behavior. 
-Advanced users can also build their own based on the [NEOSidekick YAML API](https://neosidekick.com/en/product/features/build-your-own-ai#page-specific-briefings).
+Advanced users can also build their own based on the [NEOSidekick YAML API](https://neosidekick.com/en/docs/developers/editors/page-briefing#page-specific-briefings).
 
 ![AiPageBriefing.png](docs%2FAiPageBriefing.png)
 

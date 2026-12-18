@@ -140,7 +140,7 @@ This allows you to easily implement the same behavior in the editor and frontend
 
 ![Image-AltText-Editor.gif](docs%2FImage-AltText-Editor.gif)
 
-[Read the docs](https://neosidekick.com/en/docs/developers/editors/image-descriptions)
+[Read the docs](https://neosidekick.com/en/docs/developers/editors/image-alt-texts-and-titles)
 
 ### Image Description Generator
 

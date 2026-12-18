@@ -87,8 +87,8 @@
                 <target xml:lang="fr" state="translated">Pas maintenant</target>
             </trans-unit>
             <trans-unit id="chatFootnote" xml:space="preserve">
-                <source>Signing out of Neos ends the access.</source>
-                <target xml:lang="fr" state="translated">La déconnexion de Neos met fin à l'accès.</target>
+                <source>Logging out of Neos ends the chat's access right away, on all your devices.</source>
+                <target xml:lang="fr" state="translated">La déconnexion de Neos met fin immédiatement à l'accès du chat, sur tous tes appareils.</target>
             </trans-unit>
             <trans-unit id="continueAuthorizationPageTitle" xml:space="preserve">
                 <source>One more click to allow access</source>
@@ -183,8 +183,8 @@
                 <target xml:lang="fr" state="translated">Annuler</target>
             </trans-unit>
             <trans-unit id="externalFootnote" xml:space="preserve">
-                <source>You can disconnect the app at any time in the Neos backend under NEOSidekick.</source>
-                <target xml:lang="fr" state="translated">Tu peux déconnecter l'application à tout moment dans le backend Neos, sous NEOSidekick.</target>
+                <source>You can disconnect the app at any time in Neos under NEOSidekick AI-Assistant → Configuration → Connected apps.</source>
+                <target xml:lang="fr" state="translated">Tu peux déconnecter l'application à tout moment dans Neos, sous Assistant IA NEOSidekick → Configuration → Applications connectées.</target>
             </trans-unit>
             <trans-unit id="completePageTitle" xml:space="preserve">
                 <source>Chat enabled</source>

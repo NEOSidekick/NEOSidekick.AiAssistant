@@ -32,6 +32,9 @@ use Psr\Log\LoggerInterface;
  */
 class AgentController extends ActionController
 {
+    /** The address the chat's error report writes to as well. */
+    protected const SUPPORT_EMAIL = 'support@neosidekick.com';
+
     /**
      * Renders the consent page in the backend user's interface language, the way Neos's own
      * backend controllers do; without it every label falls back to Flow's default locale.
@@ -693,16 +696,9 @@ class AgentController extends ActionController
      */
     protected function buildAuthorizationFailedResponse(?string $reference, ?string $details): string
     {
-        $referenceBlock = '';
-        $script = '';
-        if ($reference !== null) {
-            $escapedReference = $this->escape($reference);
-            $referenceBlock = '<div class="ref"><span>' . $this->translate('supportReference') . ' <code>' . $escapedReference . '</code></span>'
-                . '<button type="button" data-copy="' . $escapedReference . '" data-done="' . $this->translate('copiedButton') . '">' . $this->translate('copyButton') . '</button></div>';
-            // "Copied" only once the write resolved; without a clipboard, or when it refuses, the
-            // button goes and the reference stays selectable.
-            $script = 'document.querySelectorAll("[data-copy]").forEach(function(b){if(!(navigator.clipboard&&navigator.clipboard.writeText)){b.remove();return}b.addEventListener("click",function(){navigator.clipboard.writeText(b.getAttribute("data-copy")).then(function(){var t=b.textContent;b.textContent=b.getAttribute("data-done");setTimeout(function(){b.textContent=t},1600)},function(){b.remove()})})})';
-        }
+        $referenceBlock = $reference !== null
+            ? '<div class="ref">' . $this->translate('supportReference') . ' <code>' . $this->escape($reference) . '</code></div>'
+            : '';
         $detailsBlock = $details !== null
             ? '<details><summary>' . $this->translate('technicalDetails') . '</summary><pre>' . $this->escape($details) . '</pre></details>'
             : '';
@@ -715,9 +711,61 @@ class AgentController extends ActionController
             . '<ol class="steps"><li><span>' . $this->translate('failedStepClose') . '</span></li><li><span>' . $this->translate($reference !== null ? 'failedStepRetryUnconfirmed' : 'failedStepRetry') . '</span></li></ol>'
             . $referenceBlock
             . $detailsBlock
-            . '<div class="actions"><button type="button" class="btn btn-secondary" onclick="window.close()">' . $this->translate('closeWindowButton') . '</button></div>',
-            $script
+            . '<div class="actions"><a class="btn btn-secondary" href="' . $this->escape($this->buildSupportMailto($reference, $details)) . '">' . $this->translate('supportButton') . '</a>'
+            . '<button type="button" class="btn btn-secondary" onclick="window.close()">' . $this->translate('closeWindowButton') . '</button></div>',
+            ''
         );
+    }
+
+    /**
+     * A mailto link to support with the failure filled in, built like the chat's error report. The
+     * editor sees the whole email in their mail app before sending it; the details are already
+     * free of the JWT, and stay short because some mail apps cut a mailto link near 2000 characters.
+     */
+    protected function buildSupportMailto(?string $reference, ?string $details): string
+    {
+        $userAgent = '';
+        $website = '';
+        try {
+            $httpRequest = $this->request->getHttpRequest();
+            $userAgent = $httpRequest->getHeaderLine('User-Agent');
+            $website = $httpRequest->getUri()->getHost();
+        } catch (\Throwable) {
+            // Without a request the email simply carries fewer details.
+        }
+
+        $lines = [
+            [$this->translateRaw('supportReference'), $reference],
+            [$this->translateRaw('supportMailError'), $details !== null ? $this->shortenForMail($details, 400) : null],
+            [$this->translateRaw('supportMailWebsite'), $website !== '' ? $website : null],
+            [$this->translateRaw('supportMailTime'), (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(DATE_ATOM)],
+            [$this->translateRaw('supportMailBrowser'), $userAgent !== '' ? $this->shortenForMail($userAgent, 200) : null],
+        ];
+        $body = implode("\n", array_merge(
+            [
+                $this->translateRaw('supportMailGreeting'),
+                '',
+                $this->translateRaw('supportMailIntro'),
+                '',
+                $this->translateRaw('supportMailWhatIDid'),
+                '',
+                '',
+                '---',
+            ],
+            array_map(
+                static fn (array $line): string => rtrim($line[0], ' :') . ': ' . $line[1],
+                array_filter($lines, static fn (array $line): bool => $line[1] !== null)
+            )
+        ));
+
+        return 'mailto:' . self::SUPPORT_EMAIL
+            . '?subject=' . rawurlencode($this->translateRaw('supportMailSubject'))
+            . '&body=' . rawurlencode($body);
+    }
+
+    protected function shortenForMail(string $text, int $maximumLength): string
+    {
+        return mb_strlen($text) > $maximumLength ? mb_substr($text, 0, $maximumLength - 1) . '…' : $text;
     }
 
     /**
@@ -742,7 +790,12 @@ class AgentController extends ActionController
 
     protected function translate(string $id): string
     {
-        return $this->escape((string) $this->translator->translateById($id, [], null, null, 'Agent', 'NEOSidekick.AiAssistant'));
+        return $this->escape($this->translateRaw($id));
+    }
+
+    protected function translateRaw(string $id): string
+    {
+        return (string) $this->translator->translateById($id, [], null, null, 'Agent', 'NEOSidekick.AiAssistant');
     }
 
     protected function escape(string $value): string

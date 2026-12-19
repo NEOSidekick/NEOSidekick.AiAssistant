@@ -163,8 +163,9 @@ class ApplyPatchesApiController extends ActionController
     }
 
     /**
-     * Path and query of the review page for the pages a successful batch changed, or null when the
-     * batch failed, was a dry run, left no page to review or changed too many for a link.
+     * Path and query of the review page for the pages a successful batch acted on (not those below a
+     * moved or deleted page, see PatchResult::$reviewDocuments), or null when the batch failed, was
+     * a dry run, left no page to review or acted on too many for a link.
      *
      * Never throws: the batch is written at this point, and an exception would answer a write
      * that went through with a 500.

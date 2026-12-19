@@ -73,8 +73,9 @@ use NEOSidekick\AiAssistant\Exception\PatchFailedException;
 class NodePatchService
 {
     /**
-     * More changed pages than this get no review link: the link would exceed what web servers
-     * accept as a request line.
+     * More pages to review than this get no review link: the link would exceed what web servers
+     * accept as a request line. Pages listed only because they are below a moved or deleted page
+     * do not count.
      */
     public const MAX_REVIEW_DOCUMENTS = 20;
 
@@ -146,6 +147,17 @@ class NodePatchService
      * @var array<string, true>
      */
     private array $changedDocumentNodeIds = [];
+
+    /**
+     * The part of $changedDocumentNodeIds the batch acted on in its own right, in the order they
+     * were first changed: without the pages listed only because they are below a moved or deleted
+     * page. The review link names only these; the workspace review decides which other pages are
+     * published with them. A move is one change on the moved page there, and the pages below it
+     * follow by themselves, so naming them would only cost the link its room.
+     *
+     * @var array<string, true>
+     */
+    private array $reviewDocumentNodeIds = [];
 
     /**
      * Apply a batch of patches to the content repository.
@@ -267,6 +279,7 @@ class NodePatchService
         $results = [];
         $this->refNodeAggregateIds = [];
         $this->changedDocumentNodeIds = [];
+        $this->reviewDocumentNodeIds = [];
         // Track current patch index for error reporting in case of unexpected exceptions
         $currentIndex = 0;
 
@@ -306,13 +319,14 @@ class NodePatchService
         } finally {
             $this->refNodeAggregateIds = [];
             $this->changedDocumentNodeIds = [];
+            $this->reviewDocumentNodeIds = [];
         }
     }
 
     /**
-     * The node addresses of the changed pages that still exist, for the review link, in the
-     * workspace and dimension space point written in. A deleted page and the pages below it are
-     * left out.
+     * The node addresses of the pages the batch acted on that still exist, for the review link, in
+     * the workspace and dimension space point written in. Pages listed only because they are below
+     * a moved or deleted page are left out (see $reviewDocumentNodeIds), and so is a deleted page.
      *
      * Never throws: the batch is written at this point and must not be reported as failed.
      *
@@ -323,7 +337,7 @@ class NodePatchService
         try {
             $subgraph = $contentRepository->getContentSubgraph(WorkspaceName::fromString($workspace), $dimensionSpacePoint);
             $reviewDocuments = [];
-            foreach (array_keys($this->changedDocumentNodeIds) as $documentNodeId) {
+            foreach (array_keys($this->reviewDocumentNodeIds) as $documentNodeId) {
                 $documentNode = $subgraph->findNodeById(NodeAggregateId::fromString((string)$documentNodeId));
                 if ($documentNode === null) {
                     continue;
@@ -348,13 +362,23 @@ class NodePatchService
     {
         $documentNode = $subgraph->findClosestNode($nodeAggregateId, FindClosestNodeFilter::create(nodeTypes: NodeTypeNameFactory::NAME_DOCUMENT));
         if ($documentNode !== null) {
-            $this->changedDocumentNodeIds[$documentNode->aggregateId->value] = true;
+            $this->rememberChangedDocument($documentNode->aggregateId->value);
         }
     }
 
     /**
+     * Remember a page the batch acts on in its own right: for documentNodeIds and for the review link.
+     */
+    private function rememberChangedDocument(string $documentNodeId): void
+    {
+        $this->changedDocumentNodeIds[$documentNodeId] = true;
+        $this->reviewDocumentNodeIds[$documentNodeId] = true;
+    }
+
+    /**
      * Remember the pages below a page that is deleted or moved: their addresses change with it,
-     * or they are gone. Content nodes have no pages below them.
+     * or they are gone. Content nodes have no pages below them. Only for documentNodeIds, not for
+     * the review link (see $reviewDocumentNodeIds).
      */
     private function rememberDocumentsBelow(NodeAggregateId $nodeAggregateId, ContentSubgraphInterface $subgraph): void
     {
@@ -872,7 +896,7 @@ class NodePatchService
             );
 
             // The document the node leaves changes as well as the one it moves to. A moved page
-            // takes the pages below it along.
+            // takes the pages below it along; they are named in documentNodeIds, not in the review link.
             $this->rememberChangedDocumentOf($node->aggregateId, $subgraph);
             $this->rememberDocumentsBelow($node->aggregateId, $subgraph);
 
@@ -912,9 +936,9 @@ class NodePatchService
     {
         $plan = $this->planCreateVariant($patch, $index, $contentRepository, $subgraph);
         $targetOrigin = OriginDimensionSpacePoint::fromDimensionSpacePoint($subgraph->getDimensionSpacePoint());
-        $this->changedDocumentNodeIds[$patch->getNodeId()] = true;
+        $this->rememberChangedDocument($patch->getNodeId());
         foreach ($plan['createdParentVariants'] as $createdParentVariant) {
-            $this->changedDocumentNodeIds[$createdParentVariant] = true;
+            $this->rememberChangedDocument($createdParentVariant);
         }
 
         try {

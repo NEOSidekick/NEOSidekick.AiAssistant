@@ -311,15 +311,80 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
         $this->assertArrayNotHasKey('reviewDocuments', $result->jsonSerialize());
     }
 
+    /**
+     * The workspace review publishes the pages below a moved page with it, so the link names only
+     * the moved page; documentNodeIds still names every page below it.
+     */
     #[Test]
-    public function aMovedPageIsReviewedWithThePagesBelowIt(): void
+    public function aMovedPageIsReviewedWithoutThePagesBelowIt(): void
     {
         $result = $this->applyPatches([
             ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
         ]);
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->reviewAddress($this->childIdentifier)], $result->getReviewDocuments());
+        $this->assertSame([$this->childIdentifier, $this->grandchildIdentifier], $result->jsonSerialize()['documentNodeIds']);
+    }
+
+    #[Test]
+    public function aPageBelowAMovedPageThatTheBatchAlsoChangedIsReviewed(): void
+    {
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
+            ['operation' => 'updateNode', 'nodeId' => $this->grandchildIdentifier, 'properties' => ['title' => 'Renamed']],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
         $this->assertSame([$this->reviewAddress($this->childIdentifier), $this->reviewAddress($this->grandchildIdentifier)], $result->getReviewDocuments());
+        $this->assertSame([$this->childIdentifier, $this->grandchildIdentifier], $result->getDocumentNodeIds());
+    }
+
+    #[Test]
+    public function movingAPageWithMorePagesBelowItThanALinkCanCarryIsStillReviewed(): void
+    {
+        $patches = [];
+        for ($i = 0; $i <= NodePatchService::MAX_REVIEW_DOCUMENTS; $i++) {
+            $patches[] = ['operation' => 'createNode', 'positionRelativeToNodeId' => $this->childIdentifier, 'nodeType' => self::PAGE_NODE_TYPE, 'position' => 'into', 'properties' => ['title' => 'New ' . $i, 'uriPathSegment' => 'new-' . $i]];
+        }
+        $created = $this->applyPatches($patches);
+        $this->assertTrue($created->isSuccess(), json_encode($created));
+
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
+        ]);
+
+        $this->assertTrue($result->isSuccess(), json_encode($result));
+        $this->assertSame([$this->reviewAddress($this->childIdentifier)], $result->getReviewDocuments());
+        $documentNodeIds = $result->jsonSerialize()['documentNodeIds'];
+        $this->assertCount(NodePatchService::MAX_REVIEW_DOCUMENTS + 3, $documentNodeIds, 'The moved page, the grandchild and the created pages');
+        $this->assertSame($this->childIdentifier, $documentNodeIds[0]);
+        $this->assertContains($this->grandchildIdentifier, $documentNodeIds);
+    }
+
+    /**
+     * A failure answer has no review link; its documentNodeIds still names the pages below a moved page.
+     */
+    #[Test]
+    public function aBatchThatFailsAfterAMoveNamesThePagesBelowTheMovedPage(): void
+    {
+        $service = $this->objectManager->get(NodePatchService::class);
+        $this->replaceDependency($service, 'propertyNormalizer', new class extends PropertyNormalizer {
+            public function normalizeProperties(array $properties, NodeType $nodeType): array
+            {
+                throw new \RuntimeException('Normalizing failed');
+            }
+        });
+
+        $result = $this->applyPatches([
+            ['operation' => 'moveNode', 'nodeId' => $this->childIdentifier, 'targetNodeId' => $this->pageBIdentifier, 'position' => 'into'],
+            ['operation' => 'updateNode', 'nodeId' => $this->pageBIdentifier, 'properties' => ['title' => 'Renamed']],
+        ], $service);
+
+        $this->assertFalse($result->isSuccess(), json_encode($result));
+        $this->assertSame(1, $result->getError()->getPatchIndex());
+        $this->assertSame([$this->childIdentifier, $this->grandchildIdentifier], $result->jsonSerialize()['documentNodeIds']);
+        $this->assertSame([], $result->getReviewDocuments());
     }
 
     #[Test]
@@ -332,6 +397,7 @@ class NodePatchServiceDocumentNodeIdsTest extends FunctionalTestCase
 
         $this->assertTrue($result->isSuccess(), json_encode($result));
         $this->assertSame([$this->reviewAddress($this->pageBIdentifier)], $result->getReviewDocuments());
+        $this->assertSame([$this->pageBIdentifier, $this->pageAIdentifier, $this->childIdentifier, $this->grandchildIdentifier], $result->getDocumentNodeIds());
 
         $onlyDeleted = $this->applyPatches([
             ['operation' => 'deleteNode', 'nodeId' => $this->pageBIdentifier],

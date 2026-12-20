@@ -26,14 +26,14 @@ const contentDimensions = {
     }}}
 };
 
-function setup({cachedNodes = [], response = [targetNode], failure = null, singleNode = null, singleNodeFailure = null, openDocumentNode = documentNode, dimensions = contentDimensions} = {}) {
+function setup({cachedNodes = [], response = [targetNode], failure = null, singleNode = null, singleNodeFailure = null, openDocumentNode = documentNode, dimensions = contentDimensions, canvasSrc = null} = {}) {
     const dispatched = [];
     const queries = [];
     const singleNodeQueries = [];
     const action = type => (...args) => ({type, args});
     const actions = {
         UI: {
-            ContentCanvas: {setSrc: action('setSrc'), requestScrollIntoView: action('scrollIntoView')},
+            ContentCanvas: {setSrc: action('setSrc'), reload: action('reload'), requestScrollIntoView: action('scrollIntoView')},
             FlashMessages: {add: action('flash')},
             PageTree: {focus: action('pageTreeFocus')}
         },
@@ -63,7 +63,7 @@ function setup({cachedNodes = [], response = [targetNode], failure = null, singl
     new module.exports.ContentCanvasService(
         {get: () => ({translate: (key, fallback) => fallback ?? key})},
         {
-            getState: () => ({cr: {
+            getState: () => ({ui: {contentCanvas: {src: canvasSrc}}, cr: {
                 nodes: {
                     documentNode: currentDocumentNode,
                     byContextPath: Object.fromEntries(cachedNodes.map(node => [node.contextPath, node]))
@@ -207,11 +207,50 @@ test('matches a dimension value when it is not a preset key', async () => {
     assert.deepEqual(fixture.singleNodeQueries[0].options.dimensions, {language: ['de_CH', 'de']});
 });
 
-test('uses the regular lookup when the link names the active dimensions', async () => {
-    const fixture = setup();
+test('resolves an explicit language even when it names the active dimensions', async () => {
+    const fixture = setup({singleNode: {nodeFound: true, nodeFrontendUri: targetNode.uri, nodeContextPath: targetNode.contextPath}});
     await fixture.click({documentNodeId: `${identifier}?language=es`});
-    assertNavigated(fixture.dispatched);
-    assert.deepEqual(fixture.singleNodeQueries, []);
+    assert.deepEqual(fixture.singleNodeQueries, [
+        {identifier, options: {dimensions: {language: ['es']}, workspaceName: 'user-editor'}}
+    ]);
+    assert.equal(fixture.dispatched.find(event => event.type === 'setSrc')?.args[0], targetNode.uri);
+    assert.deepEqual(fixture.queries, []);
+});
+
+test('resynchronizes a selected language when the requested document URI is already loaded', async () => {
+    const fixture = setup({
+        openDocumentNode: targetNode.contextPath,
+        dimensions: {...contentDimensions, active: {language: ['en']}},
+        canvasSrc: targetNode.uri,
+        singleNode: {nodeFound: true, nodeFrontendUri: targetNode.uri, nodeContextPath: targetNode.contextPath},
+    });
+    await fixture.click({documentNodeId: `${identifier}?language=es`});
+    assert.equal(fixture.dispatched.find(event => event.type === 'reload')?.args[0], targetNode.uri,
+        'Setting the unchanged URI alone cannot rerun guest-frame initialization to restore the requested language.');
+});
+
+test('does not reload an already loaded document whose language and context agree', async () => {
+    const fixture = setup({
+        openDocumentNode: targetNode.contextPath,
+        canvasSrc: targetNode.uri,
+        singleNode: {nodeFound: true, nodeFrontendUri: targetNode.uri, nodeContextPath: targetNode.contextPath},
+    });
+    await fixture.click({documentNodeId: `${identifier}?language=es`});
+    assert.deepEqual(fixture.dispatched, [
+        {type: 'setSrc', args: [targetNode.uri]},
+        {type: 'pageTreeFocus', args: [targetNode.contextPath]},
+    ]);
+});
+
+test('a language link resolves its language while the selected preset is ahead of the loaded document', async () => {
+    // Neos SELECT_PRESET updates active before its asynchronous canvas navigation finishes.
+    const fixture = setup({
+        dimensions: {...contentDimensions, active: {language: ['en']}},
+        singleNode: englishNode,
+    });
+    await fixture.click({documentNodeId: `${identifier}?language=en`});
+    assert.equal(fixture.dispatched.find(event => event.type === 'setSrc')?.args[0], englishNode.nodeFrontendUri);
+    assert.deepEqual(fixture.queries, [], 'The old document must not supply the language of an explicit link.');
 });
 
 test('rejects a language that is not configured without navigating', async () => {

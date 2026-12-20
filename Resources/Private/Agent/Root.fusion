@@ -8,6 +8,7 @@ include: resource://Neos.Fusion/Private/Fusion/Root.fusion
 prototype(NEOSidekick.AiAssistant:Agent.Page) < prototype(Neos.Fusion:Component) {
     title = ''
     content = ''
+    footer = ''
 
     # AFX cannot write a doctype; without one the page renders in quirks mode.
     renderer.@process.doctype = ${'<!DOCTYPE html>' + value}
@@ -19,11 +20,15 @@ prototype(NEOSidekick.AiAssistant:Agent.Page) < prototype(Neos.Fusion:Component)
                 <meta name="robots" content="noindex" />
                 <title>{props.title}</title>
                 <link rel="stylesheet" href={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Agent.css')} />
+                <script src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Agent.js')} defer={true}></script>
             </head>
             <body>
-                <main class="card">
-                    <div class="brand"><img src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/neosidekick-logo.svg')} alt="NEOSidekick" /></div>
-                    {props.content}
+                <main class={props.footer ? 'card card-consent' : 'card'}>
+                    <div class="card-content">
+                        <div class="brand"><img src={StaticResource.uri('NEOSidekick.AiAssistant', 'Public/Images/Agent/neosidekick-logo.svg')} alt="NEOSidekick" /></div>
+                        {props.content}
+                    </div>
+                    <div class="card-footer" @if.hasFooter={props.footer}>{props.footer}</div>
                 </main>
             </body>
         </html>
@@ -136,17 +141,19 @@ NEOSidekick.AiAssistant.AgentController.index = Neos.Fusion:Component {
                     <p class="lead">{I18n.translate('NEOSidekick.AiAssistant:Agent:authorizationMessage')}</p>
                     <NEOSidekick.AiAssistant:Agent.Identity userName={props.userName} userInitials={props.userInitials} accountIdentifier={props.accountIdentifier} />
                     <NEOSidekick.AiAssistant:Agent.Permissions isChat={true} cannotHeading={I18n.translate('NEOSidekick.AiAssistant:Agent:chatCannotHeading')} />
-                    <form method="POST" action={props.authorizeActionUri} class="actions">
-                        <input type="hidden" name="__csrfToken" value={props.csrfToken} />
-                        <input type="hidden" name="state" value={props.state} />
-                        <button type="button" class="btn btn-secondary" onclick="window.close()">
-                            {I18n.translate('NEOSidekick.AiAssistant:Agent:notNowButton')}
-                        </button>
-                        <button type="submit" class="btn btn-primary">
-                            {I18n.translate('NEOSidekick.AiAssistant:Agent:authorizeButton')}
-                        </button>
-                    </form>
-                    <p class="fine">{I18n.translate('NEOSidekick.AiAssistant:Agent:chatFootnote')}</p>
+                    <Neos.Fusion:Join @path="footer">
+                        <form method="POST" action={props.authorizeActionUri} class="actions">
+                            <input type="hidden" name="__csrfToken" value={props.csrfToken} />
+                            <input type="hidden" name="state" value={props.state} />
+                            <button type="button" class="btn btn-secondary" onclick="window.close()">
+                                {I18n.translate('NEOSidekick.AiAssistant:Agent:notNowButton')}
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                {I18n.translate('NEOSidekick.AiAssistant:Agent:authorizeButton')}
+                            </button>
+                        </form>
+                        <p class="fine">{I18n.translate('NEOSidekick.AiAssistant:Agent:chatFootnote')}</p>
+                    </Neos.Fusion:Join>
                 </NEOSidekick.AiAssistant:Agent.Page>
             `
         }
@@ -171,16 +178,18 @@ NEOSidekick.AiAssistant.AgentController.index = Neos.Fusion:Component {
                     </div>
                     <NEOSidekick.AiAssistant:Agent.Identity userName={props.userName} userInitials={props.userInitials} accountIdentifier={props.accountIdentifier} />
                     <NEOSidekick.AiAssistant:Agent.Permissions isChat={false} cannotHeading={props.isKnownClient ? I18n.translate('externalCannotHeading', null, [String.htmlSpecialChars(props.clientName)], 'Agent', 'NEOSidekick.AiAssistant') : I18n.translate('NEOSidekick.AiAssistant:Agent:unknownClientCannotHeading')} />
-                    <form method="POST" action={props.authorizeActionUri} class={props.isMismatch ? 'actions actions-mismatch' : 'actions'}>
-                        <input type="hidden" name="__csrfToken" value={props.csrfToken} />
-                        <input type="hidden" name="state" value={props.state} />
-                        <input type="hidden" name="consumer" value={props.consumer} />
-                        <a href={props.declineUri} class={props.isMismatch ? 'btn btn-primary' : 'btn btn-secondary'}>{I18n.translate('NEOSidekick.AiAssistant:Agent:externalDeclineLink')}</a>
-                        <button type="submit" class={props.isMismatch ? 'btn btn-danger-quiet' : 'btn btn-primary'}>
-                            {I18n.translate(props.isMismatch ? 'NEOSidekick.AiAssistant:Agent:externalAuthorizeAnywayButton' : 'NEOSidekick.AiAssistant:Agent:externalAuthorizeButton')}
-                        </button>
-                    </form>
-                    <p class="fine">{I18n.translate('NEOSidekick.AiAssistant:Agent:externalFootnote')}</p>
+                    <Neos.Fusion:Join @path="footer">
+                        <form method="POST" action={props.authorizeActionUri} class={props.isMismatch ? 'actions actions-mismatch' : 'actions'}>
+                            <input type="hidden" name="__csrfToken" value={props.csrfToken} />
+                            <input type="hidden" name="state" value={props.state} />
+                            <input type="hidden" name="consumer" value={props.consumer} />
+                            <a href={props.declineUri} class={props.isMismatch ? 'btn btn-primary' : 'btn btn-secondary'}>{I18n.translate('NEOSidekick.AiAssistant:Agent:externalDeclineLink')}</a>
+                            <button type="submit" class={props.isMismatch ? 'btn btn-danger-quiet' : 'btn btn-primary'}>
+                                {I18n.translate(props.isMismatch ? 'NEOSidekick.AiAssistant:Agent:externalAuthorizeAnywayButton' : 'NEOSidekick.AiAssistant:Agent:externalAuthorizeButton')}
+                            </button>
+                        </form>
+                        <p class="fine">{I18n.translate('NEOSidekick.AiAssistant:Agent:externalFootnote')}</p>
+                    </Neos.Fusion:Join>
                 </NEOSidekick.AiAssistant:Agent.Page>
             `
         }

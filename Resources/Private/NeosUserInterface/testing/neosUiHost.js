@@ -1,6 +1,12 @@
 /**
  * Test harness that runs the plugin against the real Neos UI 8.4.3 node store.
  *
+ * Navigation tests additionally use copies of Neos UI 8.4.5 sources under ./neos-ui-8.4.5
+ * (GPL-3.0; final blank lines normalized), extracted from the installed Host.js.map:
+ * - neos-ui-redux-store/src/CR/ContentDimensions/index.ts and UI/ContentCanvas/index.ts
+ * - react-ui-components/src/Frame/frame.tsx and neos-ui-sagas/src/UI/ContentCanvas/index.js
+ * These execute preset selection, unchanged-URL handling and canvas reloads.
+ *
  * The files under ./neos-ui-8.4.3 are unmodified copies of the neos/neos-ui 8.4.3 sources
  * (GPL-3.0), taken from the `sourcesContent` of
  * Neos.Neos.Ui.Compiled/Resources/Public/Build/Host.js.map:

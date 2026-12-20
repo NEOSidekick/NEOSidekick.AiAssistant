@@ -82,3 +82,14 @@ details pre{white-space:pre-wrap;word-break:break-word;background:#f6f7f9;border
 .who b{font-weight:700}
 .status svg{display:block}
 .actions-mismatch .btn-danger-quiet{order:-1}
+
+/* Keep consent actions visible when the text cannot fit on the available screen. */
+.card-consent{max-width:640px;max-height:calc(100vh - 56px);max-height:calc(100dvh - 56px);display:flex;flex-direction:column}
+.card-consent .card-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.card-footer{flex-shrink:0;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.card-footer .actions{margin-top:0}
+.card-footer .fine{margin-top:12px}
+@media (max-width:480px){
+  .card-consent{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}
+  .card-footer{margin-top:12px;padding-top:12px}
+}

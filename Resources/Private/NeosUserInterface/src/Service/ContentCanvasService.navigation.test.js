@@ -5,7 +5,7 @@ import {afterEach, test, vi} from 'vitest';
 import {loadModule, nodes, flush} from '../../testing/neosUiHost.js';
 
 const require = createRequire(import.meta.url);
-// Unmodified Neos UI 9.1.6 sources (GPL-3.0), extracted from Host.js.map like
+// Neos UI 9.1.6 sources (GPL-3.0; final blank lines normalized), extracted from Host.js.map like
 // the node-store fixtures used by neosUiHost.js. Run the actual preset reducer,
 // Frame URL handling and reload saga: action spies alone miss unchanged URLs.
 const hostSource = path => readFileSync(new URL('../../testing/neos-ui-9.1.6/' + path, import.meta.url), 'utf8');

@@ -1,7 +1,7 @@
 /**
  * Test harness that runs the plugin against the real Neos UI 9.1.6 node store.
  *
- * The files under ./neos-ui-9.1.6 are unmodified copies of the neos/neos-ui 9.1.6 sources
+ * The files under ./neos-ui-9.1.6 are copies of the neos/neos-ui 9.1.6 sources (final blank lines normalized)
  * (GPL-3.0), taken from the `sourcesContent` of
  * Neos.Neos.Ui.Compiled/Resources/Public/Build/Host.js.map:
  * - neos-ui-redux-store/src/CR/Nodes/index.ts and helpers.ts: the `cr.nodes` reducer and actions

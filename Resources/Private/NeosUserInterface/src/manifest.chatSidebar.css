@@ -19,6 +19,10 @@ body {
   grid-template-columns: minmax(min-content, 1fr) minmax(0, var(--neosidekick-sidebar-width));
 }
 
+.neosidekick_appWrapper #neos-application > [class*="secondaryToolbar"] {
+  min-width: 0;
+}
+
 @media screen and (max-width: 1480px) {
   .neosidekick_appWrapper--sidebar-open {
     --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 302px);

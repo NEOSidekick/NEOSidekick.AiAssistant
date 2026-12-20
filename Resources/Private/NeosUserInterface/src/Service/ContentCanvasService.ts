@@ -605,13 +605,14 @@ export class ContentCanvasService {
                 workspaceName: state?.cr?.workspaces?.personalWorkspace?.name
             });
         } catch {
-            // The Neos backend connector already reported the failed request.
+            this.addFlashMessage('neosidekick-dimension-link', 'Could not open the page in the requested language or dimension. Please try the link again.', 'error');
             return;
         }
 
         // A later click or manual page/dimension change supersedes this lookup.
         if (navigationRequest !== this.documentNavigationRequest ||
             this.store.getState()?.cr?.nodes?.documentNode !== currentDocumentNodePath) {
+            this.addFlashMessage('neosidekick-dimension-link', 'Navigation was cancelled because another page or language was selected. Please click the link again.', 'info');
             return;
         }
 

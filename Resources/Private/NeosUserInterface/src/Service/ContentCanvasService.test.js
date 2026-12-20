@@ -238,10 +238,11 @@ test('reports a page that has no variant in the requested language', async () =>
     assert.equal(fixture.dispatched[0].args[1], 'This page does not exist in English yet.');
 });
 
-test('leaves a failed variant lookup to the backend error handler', async () => {
+test('reports a failed variant lookup without navigating', async () => {
     const fixture = setup({singleNodeFailure: new Error('Request failed')});
     await fixture.click({documentNodeId: `${identifier}?language=en`});
-    assert.deepEqual(fixture.dispatched, []);
+    assert.deepEqual(fixture.dispatched.map(event => event.type), ['flash']);
+    assert.equal(fixture.dispatched[0].args[1], 'Could not open the page in the requested language or dimension. Please try the link again.');
 });
 
 test('a slow variant lookup cannot override a manual page or dimension change', async () => {
@@ -252,7 +253,8 @@ test('a slow variant lookup cannot override a manual page or dimension change', 
     resolve(englishNode);
     await click;
     await new Promise(done => setImmediate(done));
-    assert.deepEqual(fixture.dispatched, []);
+    assert.deepEqual(fixture.dispatched.map(event => event.type), ['flash']);
+    assert.equal(fixture.dispatched[0].args[1], 'Navigation was cancelled because another page or language was selected. Please click the link again.');
 });
 
 const contentIdentifier = '0b2f4f8e-0c55-4d57-9c43-3b7c3f0ad0e1';

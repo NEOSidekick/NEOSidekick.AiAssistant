@@ -200,7 +200,7 @@ NEOSidekick can identify the most relevant pages for you and provide suggestions
 
 `NEOSidekick.AiAssistant` is available via Packagist. The `3.x` line is for Neos 8.3 and 8.4 and
 requires PHP `^8.3` and [Workspace Review](https://github.com/NEOSidekick/NEOSidekick.WorkspaceReview)
-`^1.4.0`. Run:
+`^1.4.2`. Run:
 
 ```bash
 composer require neosidekick/ai-assistant:"^3.1" -W

@@ -6,6 +6,10 @@
  * Neos.Neos.Ui.Compiled/Resources/Public/Build/Host.js.map:
  * - neos-ui-redux-store/src/CR/Nodes/index.ts and helpers.ts: the `cr.nodes` reducer and actions
  * - neos-ui-sagas/src/CR/NodeOperations/reloadState.js: the saga behind `reloadState`
+ * - neos-ui-redux-store/src/CR/ContentDimensions/index.ts and UI/ContentCanvas/index.ts:
+ *   preset selection and canvas actions/reducers used by the navigation tests
+ * - react-ui-components/src/Frame/frame.tsx and neos-ui-sagas/src/UI/ContentCanvas/index.js:
+ *   unchanged-URL handling and the canvas reload saga used by the navigation tests
  *
  * Tests that only record dispatched action types cannot see what the host does with them
  * (for example `reloadState({merge: true})` resets the open page and clears the selection),

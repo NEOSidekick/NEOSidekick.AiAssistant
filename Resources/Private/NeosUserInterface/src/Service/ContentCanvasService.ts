@@ -535,10 +535,10 @@ export class ContentCanvasService {
                 this.addFlashMessage('neosidekick-dimension-link', 'The link points to a language or dimension that is not configured.', 'error');
                 return;
             }
-            if (!this.equalsActiveDimensions(targetDimensions)) {
-                await this.navigateToDocumentInDimensions(documentNodePath, targetDimensions, requestedDimensions);
-                return;
-            }
+            // SELECT_PRESET changes `active` before Neos finishes loading the new document.
+            // An explicit dimension must never be resolved through that old document's context.
+            await this.navigateToDocumentInDimensions(documentNodePath, targetDimensions, requestedDimensions);
+            return;
         }
 
         const navigationRequest = ++this.documentNavigationRequest;
@@ -622,7 +622,16 @@ export class ContentCanvasService {
             return;
         }
 
-        this.store.dispatch(actions.UI.ContentCanvas.setSrc(result.nodeFrontendUri));
+        const currentState = this.store.getState();
+        const needsContextRefresh = !this.equalsActiveDimensions(targetDimensions) ||
+            (result.nodeContextPath && result.nodeContextPath !== currentState?.cr?.nodes?.documentNode);
+        if (result.nodeFrontendUri === currentState?.ui?.contentCanvas?.src && needsContextRefresh) {
+            // Neos' Frame skips unchanged URLs. Reload so guest-frame initialization restores
+            // the document and active dimensions together, even after an interrupted preset switch.
+            this.store.dispatch(actions.UI.ContentCanvas.reload(result.nodeFrontendUri));
+        } else {
+            this.store.dispatch(actions.UI.ContentCanvas.setSrc(result.nodeFrontendUri));
+        }
         if (result.nodeContextPath) {
             this.store.dispatch(actions.UI.PageTree.focus(result.nodeContextPath));
         }

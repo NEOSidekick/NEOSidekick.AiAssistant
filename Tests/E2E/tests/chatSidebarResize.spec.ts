@@ -165,3 +165,22 @@ test.describe('Chat sidebar resizing', () => {
         await expect(handle(page)).toHaveAttribute('aria-valuenow', '302');
     });
 });
+
+test('the publish action cannot intercept inspector clicks below the toolbar', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/neos');
+    await expect(wrapper(page)).toHaveClass(/sidebar-open/);
+    const publish = page.locator('#neos-PublishDropDown-Publish');
+    await expect(publish).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+
+    // Reproduce the German label with a pending change, without saving or publishing content.
+    const overlapsInspector = await publish.evaluate(button => {
+        button.textContent = 'Nach Public live workspace veröffentlichen 1';
+        button.style.maxWidth = '284px';
+        const { left, width, bottom } = button.getBoundingClientRect();
+        // Hit-test the row of inspector tabs. Never click an actual publish button.
+        return button.contains(document.elementFromPoint(left + width / 2, bottom + 20));
+    });
+    expect(overlapsInspector).toBe(false);
+});

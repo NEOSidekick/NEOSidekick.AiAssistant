@@ -23,6 +23,17 @@ body {
   min-width: 0;
 }
 
+/* Give the publish label room before it can wrap over the clickable inspector tabs. */
+.neosidekick_appWrapper--sidebar-open [class*="primaryToolbar__leftSidedActions"] {
+  flex-shrink: 1;
+}
+
+.neosidekick_appWrapper--sidebar-open #neos-PublishDropDown-Publish {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media screen and (max-width: 1480px) {
   .neosidekick_appWrapper--sidebar-open {
     --neosidekick-sidebar-width: var(--neosidekick-sidebar-chosen-width, 302px);

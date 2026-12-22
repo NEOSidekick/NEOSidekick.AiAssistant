@@ -157,20 +157,20 @@ class AgentInstallHostCollectorTest extends TestCase
     }
 
     #[Test]
-    public function theSetIsCappedAtFiftyKeepingTheLabelAndTheRequestHostAheadOfTheCut(): void
+    public function theSetKeepsTheLabelAndRequestHostWithinThe250HostLimit(): void
     {
         $records = [];
-        for ($index = 0; $index < 60; $index++) {
-            $records[] = $this->domainRecord(sprintf('site-%02d.example', $index), 'https');
+        for ($index = 0; $index < 249; $index++) {
+            $records[] = $this->domainRecord(sprintf('site-%03d.example', $index), 'https');
         }
         $collector = $this->createCollector('https://zzz-front.example', 'https://zzz-cms.example/neos', $records);
 
         $hosts = $collector->collectHosts('https://zzz-front.example');
 
-        self::assertCount(AgentInstallHostCollector::MAX_HOSTS, $hosts);
+        self::assertCount(250, $hosts);
         self::assertSame(['https://zzz-front.example', 'https://zzz-cms.example'], array_slice($hosts, 0, 2));
-        self::assertSame('https://site-00.example', $hosts[2]);
-        self::assertSame('https://site-47.example', $hosts[49]);
+        self::assertSame('https://site-000.example', $hosts[2]);
+        self::assertSame('https://site-247.example', $hosts[249]);
     }
 
     #[Test]

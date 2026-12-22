@@ -33,7 +33,7 @@ class AgentInstallHostCollector
      * The backend refuses a longer list outright, so the collector caps it; the label's host and
      * the request host are kept ahead of the cut.
      */
-    public const MAX_HOSTS = 50;
+    public const MAX_HOSTS = 250;
 
     /**
      * A Domain record's origin wins over the base URI's, which wins over the request base's,
